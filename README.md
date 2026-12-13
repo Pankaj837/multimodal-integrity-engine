@@ -1,5 +1,11 @@
 # Multimodal Submission Integrity & Plagiarism Detection Engine
 
+[![CI](https://github.com/Pankaj837/multimodal-integrity-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Pankaj837/multimodal-integrity-engine/actions/workflows/ci.yml)
+
+> The version submitted for the challenge is tagged
+> [`submission`](https://github.com/Pankaj837/multimodal-integrity-engine/tree/submission); later commits add the license
+> and continuous integration (lint, the 42 tests, a full pipeline run and the five-scenario ground-truth check on every push).
+
 A CLI pipeline that ingests a folder of **PDF, DOCX and MP4** submissions, turns every file into located text (page, paragraph or video timestamp), and scores each submission on three separate signals:
 
 * **Peer similarity**: overlap with other submissions, including **cross-modal** copying (a video reading out a classmate's PDF).
