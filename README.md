@@ -329,3 +329,7 @@ I planned the assignment, the pipeline and the deliverables, and decided what to
 * Wikipedia articles in `reference_corpus/` and `benchmarks/ai_detection/human.jsonl`: © Wikipedia contributors, **CC BY-SA 4.0**. The exact revision links are in `reference_corpus/manifest.json`.
 * Models: all-MiniLM-L6-v2 (Apache-2.0), Whisper via faster-whisper (MIT), GPT-2 (MIT), chatgpt-detector-roberta (HC3 project), Silero VAD (MIT).
 * Everything else is synthetic; no real student data is used.
+
+## 11. License
+
+Code: [MIT](LICENSE). The Wikipedia-derived text in `reference_corpus/` and `benchmarks/ai_detection/human.jsonl` stays under **CC BY-SA 4.0** (see section 10), and each model keeps its own license.
