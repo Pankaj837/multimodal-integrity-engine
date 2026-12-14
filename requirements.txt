@@ -8,7 +8,7 @@ torch==2.15.0
 sentence-transformers==6.3.0          # all-MiniLM-L6-v2 embeddings
 transformers==5.23.0                  # GPT-2 perplexity + RoBERTa AI-text classifier
 faster-whisper==1.2.1                 # Whisper ASR (CTranslate2); decodes audio via PyAV, no system ffmpeg
-av==18.1.0                            # media container probing (audio-track detection)
+av==18.1.1                            # media container probing (audio-track detection)
 faiss-cpu==1.16.0                     # vector index (exact inner product / HNSW)
 scikit-learn==1.9.1                   # logistic calibration of the AI detector
 numpy==2.4.6

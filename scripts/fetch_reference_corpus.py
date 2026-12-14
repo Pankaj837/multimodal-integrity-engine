@@ -8,7 +8,7 @@ articles and pins each one to the last revision saved *before* 2022-11-01
 1. Reproducibility - the same revision IDs always produce the same text.
 2. A human-written control set - pre-ChatGPT Wikipedia prose is used as the
    "human" class when benchmarking the AI-text detector (see
-   scripts/build_ai_benchmark.py).
+   scripts/calibrate_ai.py).
 
 Output:
     reference_corpus/<slug>.txt      one paragraph per block, blank-line separated

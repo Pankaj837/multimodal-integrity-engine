@@ -3,8 +3,9 @@
 [![CI](https://github.com/Pankaj837/multimodal-integrity-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Pankaj837/multimodal-integrity-engine/actions/workflows/ci.yml)
 
 > The version submitted for the challenge is tagged
-> [`submission`](https://github.com/Pankaj837/multimodal-integrity-engine/tree/submission); later commits add the license
-> and continuous integration (lint, the 42 tests, a full pipeline run and the five-scenario ground-truth check on every push).
+> [`submission`](https://github.com/Pankaj837/multimodal-integrity-engine/tree/submission); later commits add the license,
+> continuous integration (lint, the 53 tests, a full pipeline run and the five-scenario ground-truth check on every push)
+> and robustness fixes listed in [Changes after submission](#12-changes-after-submission).
 
 A CLI pipeline that ingests a folder of **PDF, DOCX and MP4** submissions, turns every file into located text (page, paragraph or video timestamp), and scores each submission on three separate signals:
 
@@ -19,7 +20,7 @@ Every flag comes with the **exact matching passages**, sentence-by-sentence alig
 | Brief scenarios 1–5 | **5 / 5 pass** (automatically checked against ground truth) |
 | Pair-level copy detection (78 pairs) | **Precision 1.00 · Recall 1.00** (exact, paraphrase, cross-modal) |
 | AI-text detector (54-paragraph benchmark, leave-one-out) | **ROC-AUC 0.94 · accuracy 0.91** |
-| Test suite | **42 tests pass** (`pytest`) |
+| Test suite | **53 tests pass** (`pytest`) |
 
 These are results on a small synthetic dataset. See [EVALUATION.md](EVALUATION.md) for the confusion matrices, ablations, failure analysis and caveats.
 
@@ -46,13 +47,13 @@ python run_integrity_check.py --input_dir ./sample_submissions --output_dir ./re
 | Optional command | Purpose |
 |---|---|
 | `python scripts/download_models.py` | Pre-fetch all models (e.g. before going offline) |
-| `pytest` | Run the 42 unit/integration tests (generates edge-case files on the fly) |
+| `pytest` | Run the 53 unit/integration tests (generates edge-case files on the fly) |
 | `python scripts/evaluate.py` | Re-compute every metric in EVALUATION.md against `dataset_manifest.json` |
 | `python scripts/calibrate_ai.py` | Rebuild the AI-detector benchmark and its calibration |
 | `python scripts/build_dataset.py` | Regenerate the sample dataset (needs `requirements-dev.txt`, Windows SAPI voices) |
 | `python scripts/fetch_reference_corpus.py` | Re-download the pinned Wikipedia reference corpus |
 
-CLI flags: `--config`, `--reference_dir`, `--template_file` (an official prompt to always discount), `--device auto|cpu|cuda`, `--no_ai`, `--log_level`. Exit code `0` means the batch finished; individual bad files are flagged, not fatal. Exit code `2` means invalid arguments.
+CLI flags: `--config`, `--reference_dir`, `--template_file` (an official prompt to always discount), `--device auto|cpu|cuda`, `--no_ai`, `--log_level`. Exit code `0` means the batch finished; individual bad files are flagged, not fatal. Exit code `2` means invalid arguments, a missing input folder or an invalid config file.
 
 ### Outputs
 
@@ -127,7 +128,7 @@ flowchart LR
 | PDF | `pypdf` text per page. Paragraphs are rebuilt from visual lines: a line counts as a heading or table row only if it is short in characters, unpunctuated and ≤ 12 words. Running headers/footers are removed: short lines in the top or bottom 3 lines that repeat on ≥ 50 % of pages once digits are masked, plus bare page numbers. A safety valve never deletes most of a page. | page |
 | DOCX | The body XML is walked in document order, so **tables are not lost** (`Document.paragraphs` skips them). Headers/footers are separate package parts and are excluded. Heading styles are recognised. | page (from explicit or rendered page breaks), paragraph |
 | MP4 (any audio/video) | PyAV checks that an audio stream exists. **faster-whisper** `base` (CTranslate2 build of OpenAI Whisper; int8 on CPU) transcribes with **Silero VAD** and Whisper's no-speech rule, which stops hallucinated "Thank you." on silence. Word timestamps are re-assembled into sentences. | start–end timestamp per sentence |
-| TXT | UTF-8 text | paragraph |
+| TXT | UTF-8 text (or UTF-16 with a byte-order mark) | paragraph |
 
 * **Normalisation** never rewrites wording, because reports quote verbatim. It applies NFKC (which also folds PDF ligatures such as `ﬁ`→`fi`), strips soft hyphens, control and zero-width characters, re-joins line-end hyphenation, and collapses whitespace.
 * **Sentences** come from a rule-based splitter: deterministic, with no model download. It protects abbreviations (`Ltd.`, `e.g.`), initials (`M. E. Porter`) and decimals (`4.2%`). Bibliography entries, whether under a *References* heading or matching APA/DOI/URL patterns in short blocks, are labelled `citation` and never count as plagiarism. Sentences shorter than 6 words are kept for context but are not evidence: "Thank you." matches everything and proves nothing.
@@ -204,7 +205,7 @@ Abridged example from `reports/pitch_01.mp4.json`:
     "matched_passage": "We looked at the direct-to-consumer option through the lens of customer lifetime value. ...",
     "location": {"query_timestamp": "00:00:03 - 00:00:24", "matched_page": 2},
     "match_type": "verbatim", "chunk_similarity": 0.783,
-    "lexical_similarity": {"jaccard": 0.95, "levenshtein": 0.966}
+    "lexical_similarity": {"jaccard": 0.946, "levenshtein": 0.966}
   }],
   "explanations": "87.1% of the assessed text overlaps with other submissions: submission_05.pdf (87.1% of this file, cross-modal verbatim, at 00:00:03 - 00:00:24). ..."
 }
@@ -279,7 +280,7 @@ The prototype uses exact Flat search, the right choice for 15 files. `VectorInde
 
 ### 6.3 Compute, throughput and cost (order-of-magnitude, stated assumptions)
 
-Assumptions: 70 % documents averaging ~2,000 tokens; 30 % videos averaging 3 minutes (production pitches are longer than the 10–60 s samples); NVIDIA T4-class GPUs.
+Assumptions: 70 % documents averaging ~2,000 tokens; 30 % videos averaging 3 minutes (production pitches are longer than the 10–30 s samples); NVIDIA T4-class GPUs.
 
 | Stage | Volume | Hardware | Estimate |
 |---|---|---|---|
@@ -316,13 +317,13 @@ At cloud spot prices of roughly US$0.2–0.5 per T4-hour, **a whole 10,000-submi
 10. **Clip length.** The brief gives both 10–60 s and 10–30 s; the sample clips follow the stricter 10–30 s.
 11. **Python version.** The brief says 3.9+. The code uses 3.9-compatible syntax, but current torch/transformers releases require ≥ 3.10 (3.9 reached end-of-life in Oct 2025), so 3.10+ is required and 3.11 was tested.
 12. **Whisper implementation.** `faster-whisper` runs the same open Whisper weights (an "equivalent open model") and needs no system ffmpeg, which makes setup a single command.
-13. **Metadata files are skipped.** `dataset_manifest.json`, README and hidden files in the input folder are not submissions. Unsupported types (e.g. `.png`) still get an `UNPROCESSABLE` report.
+13. **Metadata files are skipped.** `dataset_manifest.json`, README, hidden files and anything inside hidden folders (`.git`, `.ipynb_checkpoints`) are not submissions, nor is the output folder when it sits inside the input folder. Unsupported types (e.g. `.png`) still get an `UNPROCESSABLE` report.
 14. **No direction of copying.** Similarity is symmetric, so both files of a pair are flagged. Who copied whom needs submission timestamps, which is out of scope.
 
 ## 8. Limitations and next steps
 
 * The evaluation dataset is small and synthetic, and thresholds were tuned on it. See EVALUATION.md for how this was mitigated and what it means for the reported numbers.
-* There is no OCR, so scanned PDFs are flagged `NO_TEXT`. The models are English-only: non-English text is flagged with a warning, and `paraphrase-multilingual-MiniLM-L12-v2` would be the drop-in fix.
+* There is no OCR, so scanned PDFs are flagged `NO_TEXT`. The models are English-only: non-English speech gets a warning, the AI detector is not applied to text that is mostly in a non-Latin script (status `UNSUPPORTED_LANGUAGE`), and `paraphrase-multilingual-MiniLM-L12-v2` would be the drop-in fix for similarity.
 * ASR normalisation ("three hundred" → "300", US/UK spelling) lowers lexical scores of spoken copies. Number and spelling normalisation is the next improvement.
 * AI detection is a probabilistic signal with known biases, for example against non-native writers. It must never be the sole basis for a penalty, which is why it is capped at MEDIUM when its confidence is low.
 
@@ -339,3 +340,20 @@ I planned the assignment, the pipeline and the deliverables, and decided what to
 ## 11. License
 
 Code: [MIT](LICENSE). The Wikipedia-derived text in `reference_corpus/` and `benchmarks/ai_detection/human.jsonl` stays under **CC BY-SA 4.0** (see section 10), and each model keeps its own license.
+
+## 12. Changes after submission
+
+A second audit after the `submission` tag fixed the following edge cases. None of them occurs in the sample dataset: re-running the pipeline and `scripts/evaluate.py` gives the same reports and the same numbers, so `reports/` and the results in EVALUATION.md are unchanged (only its test list was updated). Each fix has a regression test (42 → 53 tests).
+
+* **Damaged .docx files** (e.g. a truncated upload) were reported as `UNSUPPORTED_TYPE` ("zip"); they are now `CORRUPT_FILE`.
+* **Type sniffing**: a lenient "`%PDF-` in the first 1 KB" check ran before the ZIP signature, so a DOCX whose first entry is an uncompressed PDF was read as a PDF. Fixed-offset signatures now win.
+* **UTF-16 text files** (Windows Notepad "Unicode") were rejected as corrupt; a byte-order mark is now honoured.
+* **Hyphenation repair** failed when an extracted line ended in a space (`compet- ⏎ itive`).
+* **Sentences running over a PDF page break** were cut into two fragments; the continuation is now re-attached to the sentence (located on the page where it starts).
+* **Hidden folders** (`.git`, `.ipynb_checkpoints`) were scanned, so a stale checkpoint copy would show up as a 100 % copy. They are skipped, as is the output folder when it sits inside the input folder (its old reports and `run.log` were ingested on the next run).
+* **Report file names could collide** (`a b.pdf` and `a_b.pdf`, `nested/a.pdf` and `nested_a.pdf`, or a submission named `summary`) and silently overwrite each other; colliding names now get a `_2` suffix.
+* **Windows console encoding**: with piped or redirected output, a file name outside the console code page (e.g. Chinese) crashed the run after the reports were written.
+* **Corrupt embedding cache**: an interrupted run could leave a half-written `.cache/*.npy` that crashed every later run; the cache is now written atomically and rebuilt if unreadable.
+* **AI detector on non-Latin text**: the English-only models produced an arbitrary (possibly HIGH) probability; such text now returns `null` with status `UNSUPPORTED_LANGUAGE`.
+* **`top_peer_match` in the summary** listed any same-modality match before a stronger cross-modal one; it is now the file with the highest coverage.
+* `av` is pinned to 18.1.1 (18.1.0 was yanked upstream for a double free when decoding audio).

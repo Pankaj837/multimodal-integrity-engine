@@ -4,7 +4,7 @@ This document measures the engine against the ground truth in `sample_submission
 
 ```bash
 python scripts/evaluate.py        # writes evaluation/results.json and refreshes the Results section below
-pytest                            # 42 unit / integration / edge-case tests
+pytest                            # 53 unit / integration / edge-case tests
 ```
 
 ## 1. What is evaluated and how
@@ -211,9 +211,9 @@ The 95 % Wilson interval for a 3/3 recall is roughly [0.44, 1.0]. The numbers ab
 
 ## 6. Tests
 
-`pytest` runs 42 tests in about 30 s (CPU). They cover:
+`pytest` runs 53 tests in about 30 s (CPU). They cover:
 
-* normalisation (ligatures, hyphenation, control characters);
+* normalisation (ligatures, hyphenation, control characters) and sentences that run over a PDF page break;
 * header/footer removal, including the safety valve;
 * sentence splitting and citation detection;
 * chunk budget and overlap;
@@ -221,5 +221,6 @@ The 95 % Wilson interval for a 3/3 recall is roughly [0.44, 1.0]. The numbers ab
 * range-search tie handling, and HNSW vs Flat agreement;
 * the boilerplate rule and how its threshold scales with corpus size;
 * lexical metrics, coverage maths and risk rules;
-* extraction edge cases: zero-byte, random bytes, truncated, password-protected, image-only, corrupt DOCX, PDF renamed `.docx`, PNG, TXT, a video without an audio stream, and a video **with a silent audio stream** (checks that Whisper does not hallucinate);
-* end-to-end CLI runs: report schema with ASCII keys, cross-format exact copy, self-match exclusion, Unicode file names, nested folders, ignored manifest, empty input folder, missing folder exit code, and rejection of misspelled config keys.
+* extraction edge cases: zero-byte, random bytes, truncated, password-protected, image-only, corrupt and truncated DOCX, PDF renamed `.docx`, DOCX embedding an uncompressed PDF, PNG, UTF-8 and UTF-16 TXT, a video without an audio stream, and a video **with a silent audio stream** (checks that Whisper does not hallucinate);
+* end-to-end CLI runs: report schema with ASCII keys, cross-format exact copy, self-match exclusion, Unicode file names, nested folders, ignored manifest and hidden folders, colliding report names, an output folder inside the input folder, a console that cannot encode a file name, empty input folder, missing folder exit code, and rejection of misspelled config keys;
+* a corrupt embedding cache, the summary's top match, and the AI detector declining non-Latin text.
