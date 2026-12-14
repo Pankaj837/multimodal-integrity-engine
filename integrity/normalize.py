@@ -34,9 +34,11 @@ def normalize_text(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
     text = _CONTROL.sub("", text.translate(_INVISIBLE).translate(_QUOTES))
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = _HYPHEN_BREAK.sub("", text)  # "compet-\nitive" -> "competitive"
     text = _SPACES.sub(" ", text)
-    return "\n".join(line.strip() for line in text.split("\n"))
+    # Strip lines before re-joining hyphenation: extracted lines often end in
+    # a space ("compet- \nitive"), which would otherwise block the repair.
+    text = "\n".join(line.strip() for line in text.split("\n"))
+    return _HYPHEN_BREAK.sub("", text)  # "compet-\nitive" -> "competitive"
 
 
 def collapse_whitespace(text: str) -> str:

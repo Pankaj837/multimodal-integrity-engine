@@ -67,9 +67,17 @@ def cached_encode(cache_dir: Path, tag: str, model_name: str, texts: List[str], 
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{tag}_{corpus_fingerprint(model_name, texts)}.npy"
     if path.exists():
-        vectors = np.load(path)
-        if vectors.shape[0] == len(texts):
-            return vectors
+        try:
+            vectors = np.load(path)
+            if vectors.ndim == 2 and vectors.shape[0] == len(texts):
+                return vectors
+        except (OSError, ValueError, EOFError):  # truncated/corrupt cache file: re-encode
+            log.warning("Ignoring unreadable embedding cache %s", path)
     vectors = encode(texts)
-    np.save(path, vectors)
+    # Write to a temporary file and rename, so an interrupted run never leaves
+    # a half-written cache file behind.
+    partial = path.with_name(path.name + ".partial")
+    with open(partial, "wb") as handle:
+        np.save(handle, vectors)
+    partial.replace(path)
     return vectors

@@ -61,7 +61,23 @@ def setup_logging(level: str, output_dir: Path) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+def _tolerate_unencodable_output() -> None:
+    """Never crash on a file name the console cannot encode.
+
+    On Windows, piped or redirected output uses the ANSI code page (e.g.
+    cp1252), so printing a submission called "报告.pdf" raised
+    UnicodeEncodeError after all reports had been written.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (ValueError, OSError):  # detached / closed stream
+                pass
+
+
 def main(argv=None) -> int:
+    _tolerate_unencodable_output()
     args = parse_args(argv)
     input_dir = Path(args.input_dir).resolve()
     output_dir = Path(args.output_dir).resolve()
@@ -91,7 +107,8 @@ def main(argv=None) -> int:
         config.ai.enabled = False
 
     started = time.perf_counter()
-    run = IntegrityPipeline(config, ROOT).run(input_dir)
+    # The report folder may sit inside the input folder; never ingest its contents.
+    run = IntegrityPipeline(config, ROOT).run(input_dir, exclude=[output_dir])
     summary = write_reports(run, output_dir)
 
     log.info("Finished in %.1fs - reports in %s", time.perf_counter() - started, output_dir)

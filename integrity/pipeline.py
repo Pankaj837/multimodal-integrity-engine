@@ -6,7 +6,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -54,13 +54,25 @@ class RunResult:
     version: str = __version__
 
 
-def discover_files(input_dir: Path) -> List[Path]:
-    """All candidate submission files, recursively, in a stable order."""
+def discover_files(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]:
+    """All candidate submission files, recursively, in a stable order.
+
+    Hidden files and everything inside hidden folders (``.git``,
+    ``.ipynb_checkpoints`` ...) are skipped: such folders hold stale copies of
+    real submissions, which would otherwise be reported as 100 % copies.
+    Folders in ``exclude`` (e.g. a report folder created inside the input
+    folder) are skipped as well, unless one is the input folder itself.
+    """
+    root = input_dir.resolve()
+    excluded = [folder for folder in (Path(p).resolve() for p in exclude) if folder != root]
     files = []
     for path in sorted(input_dir.rglob("*")):
         if not path.is_file():
             continue
-        if path.name.startswith(".") or path.name.lower() in IGNORED_FILE_NAMES:
+        relative = path.relative_to(input_dir)
+        if any(part.startswith(".") for part in relative.parts) or path.name.lower() in IGNORED_FILE_NAMES:
+            continue
+        if any(path.resolve().is_relative_to(folder) for folder in excluded):
             continue
         files.append(path)
     return files
@@ -92,15 +104,15 @@ class IntegrityPipeline:
         return path if path.is_absolute() else self.root / path
 
     # ------------------------------------------------------------------ stages
-    def run(self, input_dir: Path) -> RunResult:
+    def run(self, input_dir: Path, exclude: Sequence[Path] = ()) -> RunResult:
         """Full pipeline: ingestion (extract) followed by analysis."""
         clock = time.perf_counter()
-        documents = self.extract(input_dir)
+        documents = self.extract(input_dir, exclude)
         return self.analyse(documents, {"extraction": time.perf_counter() - clock})
 
-    def extract(self, input_dir: Path) -> List[Document]:
+    def extract(self, input_dir: Path, exclude: Sequence[Path] = ()) -> List[Document]:
         """Stage 1 - ingestion: every file -> Document (text blocks + status)."""
-        files = discover_files(input_dir)
+        files = discover_files(input_dir, exclude)
         log.info("Found %d file(s) in %s", len(files), input_dir)
         documents: List[Document] = []
         for path in files:

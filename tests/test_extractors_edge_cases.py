@@ -119,3 +119,33 @@ def test_video_with_silent_audio_track_does_not_hallucinate(tmp_path, transcribe
     document = _extract(path, transcriber)
     assert document.status == Status.NO_SPEECH
     assert not document.blocks
+
+
+def test_truncated_docx_is_corrupt_not_unsupported(tmp_path, transcriber):
+    """An interrupted upload leaves a ZIP without a readable word/document.xml."""
+    good = make_docx(tmp_path / "good.docx", [PARAGRAPH] * 20)
+    path = tmp_path / "truncated.docx"
+    path.write_bytes(good.read_bytes()[: good.stat().st_size // 2])
+    document = _extract(path, transcriber)
+    assert document.status == Status.CORRUPT_FILE
+    assert "docx" in document.warnings[-1]
+
+
+def test_utf16_text_file_with_bom_is_read(tmp_path, transcriber):
+    path = tmp_path / "notepad_unicode.txt"
+    path.write_bytes(PARAGRAPH.encode("utf-16"))  # Windows Notepad "Unicode"
+    document = _extract(path, transcriber)
+    assert document.status == Status.OK
+    assert document.blocks[0].text.startswith("Kestrel should sign forward contracts")
+
+
+def test_docx_containing_an_uncompressed_pdf_is_still_a_docx(tmp_path):
+    """The lenient '%PDF-' search must not override the ZIP signature at offset 0."""
+    source = make_docx(tmp_path / "source.docx", [PARAGRAPH])
+    path = tmp_path / "with_attachment.docx"
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(path, "w") as rebuilt:
+        rebuilt.writestr(zipfile.ZipInfo("embedded/appendix.pdf"), b"%PDF-1.4 stored without compression")
+        for item in original.infolist():
+            rebuilt.writestr(item, original.read(item.filename))
+    assert b"%PDF-" in path.read_bytes()[:1024]
+    assert detect_file_type(path) == "docx"

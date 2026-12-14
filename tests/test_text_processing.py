@@ -99,3 +99,44 @@ def test_chunker_skips_boilerplate_sentences():
     sentences[0].boilerplate = True
     chunks = build_chunks(sentences, 0, lambda texts: [count_words(t) for t in texts], 200, 1)
     assert len(chunks) == 1 and chunks[0].sentence_ids == [1]
+
+
+def test_hyphenation_is_repaired_when_extracted_lines_have_trailing_spaces():
+    # pypdf often leaves a space before the line break: "compet- \nitive".
+    assert normalize_text("a compet- \n itive market") == "a competitive market"
+
+
+def test_sentence_running_over_a_page_break_is_rejoined():
+    from integrity.extractors.pdf_extractor import join_page_continuations
+
+    blocks = [
+        Block("Kestrel should renegotiate its trade terms because the listing fees and", page=1, paragraph=1),
+        Block("promotional funding now absorb four points of margin. The board agreed.", page=2, paragraph=2),
+        Block("Next steps", SentenceKind.HEADING, page=2, paragraph=3),
+    ]
+    joined = join_page_continuations(blocks)
+    assert [b.text for b in joined] == [
+        "Kestrel should renegotiate its trade terms because the listing fees and "
+        "promotional funding now absorb four points of margin.",
+        "The board agreed.",
+        "Next steps",
+    ]
+    assert [b.page for b in joined] == [1, 2, 2]  # the sentence is located where it starts
+    # A finished sentence or a capitalised new paragraph is left alone.
+    untouched = [Block("A complete sentence ends here.", page=1), Block("another paragraph starts.", page=2),
+                 Block("No terminal punctuation", page=2), Block("Capitalised next page.", page=3)]
+    assert [b.text for b in join_page_continuations(untouched)] == [b.text for b in untouched]
+
+
+def test_ai_detector_skips_non_latin_text_without_loading_models(config):
+    from integrity.ai_detect import AIDetector, latin_letter_share
+    from integrity.models import Document
+
+    hindi = "केस्ट्रेल फूड्स को अपने व्यापार की शर्तों पर फिर से बातचीत करनी चाहिए क्योंकि लागत बढ़ रही है। " * 12
+    assert latin_letter_share(hindi) == 0.0 and latin_letter_share("Café déjà vu, naïve façade.") == 1.0
+    document = Document(doc_id="hi.docx", path="", file_type="docx")
+    document.sentences = blocks_to_sentences([Block(hindi)], 0, 6)
+    detector = AIDetector(config)
+    result = detector.assess(document)
+    assert result["status"] == "UNSUPPORTED_LANGUAGE" and result["probability"] is None
+    assert detector._lm is None and detector._clf is None  # English-only models never ran

@@ -34,7 +34,7 @@ def detect_file_type(path: Path) -> Optional[str]:
     """Identify a file from its leading bytes. Returns None when unknown."""
     with open(path, "rb") as handle:
         head = handle.read(2048)
-    if b"%PDF-" in head[:1024]:
+    if head.startswith(b"%PDF-"):
         return "pdf"
     if head.startswith(b"PK\x03\x04"):
         try:
@@ -70,15 +70,23 @@ def detect_file_type(path: Path) -> Optional[str]:
         return "ogg"
     if head.startswith(b"\x1a\x45\xdf\xa3"):
         return "mkv"
+    # PDF readers accept a header anywhere in the first 1024 bytes (after junk
+    # such as an e-mail header). Checked only after every fixed-offset
+    # signature, so a DOCX/ZIP whose first entry stores a PDF uncompressed is
+    # not taken for a PDF.
+    if b"%PDF-" in head[:1024]:
+        return "pdf"
     return None
 
 
 def _extract_txt(path: Path, document: Document) -> None:
     raw = path.read_bytes()
+    # UTF-16 with a byte-order mark is what Windows Notepad writes as "Unicode".
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     try:
-        text = raw.decode("utf-8-sig")
+        text = raw.decode(encoding)
     except UnicodeDecodeError as exc:
-        raise ExtractionError(Status.CORRUPT_FILE, "Text file is not valid UTF-8") from exc
+        raise ExtractionError(Status.CORRUPT_FILE, "Text file is not valid UTF-8 or UTF-16") from exc
     if "\x00" in text:
         raise ExtractionError(Status.CORRUPT_FILE, "File looks binary, not plain text")
     document.blocks = lines_to_blocks(normalize_text(text).split("\n"), None, ParagraphCounter())
@@ -100,6 +108,14 @@ def extract_document(path: Path, doc_id: str, transcriber: SpeechTranscriber) ->
             raise ExtractionError(
                 Status.UNSUPPORTED_TYPE,
                 "Legacy binary Office format (.doc/.ppt/.xls); please convert to .docx/.pdf.",
+            )
+        if sniffed == "zip" and extension == "docx":
+            # A truncated or damaged .docx (e.g. an interrupted upload) is still
+            # a ZIP, but without a readable word/document.xml.
+            raise ExtractionError(
+                Status.CORRUPT_FILE,
+                "Content does not match the .docx format (damaged or truncated Word package, "
+                "or a different ZIP file).",
             )
         if sniffed is not None and sniffed not in SUPPORTED_TYPES:
             raise ExtractionError(Status.UNSUPPORTED_TYPE, f"Unsupported file type '{sniffed}'.")

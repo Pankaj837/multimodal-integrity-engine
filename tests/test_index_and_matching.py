@@ -148,3 +148,22 @@ def test_risk_levels():
     assert risk_level(0.0, 0.0, 90.0, "normal", cfg) == "HIGH"
     assert risk_level(0.0, 0.0, 90.0, "low", cfg) == "MEDIUM"  # unreliable AI signal is capped
     assert risk_level(0.0, 0.0, None, "n/a", cfg) == "LOW"
+
+
+def test_corrupt_embedding_cache_is_rebuilt_not_fatal(tmp_path):
+    from integrity.reference import cached_encode, corpus_fingerprint
+
+    texts = ["first sentence", "second sentence"]
+    calls = []
+
+    def encode(batch):
+        calls.append(len(batch))
+        return np.ones((len(batch), 4), dtype=np.float32)
+
+    cache = tmp_path / f"ref_{corpus_fingerprint('m', texts)}.npy"
+    for damaged in (b"not a numpy file", b""):
+        cache.write_bytes(damaged)  # e.g. a run killed while writing the cache
+        assert cached_encode(tmp_path, "ref", "m", texts, encode).shape == (2, 4)
+    assert calls == [2, 2]
+    assert cached_encode(tmp_path, "ref", "m", texts, encode).shape == (2, 4)  # valid cache is reused
+    assert calls == [2, 2] and not list(tmp_path.glob("*.partial"))

@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 _AI_LABEL_HINTS = ("chatgpt", "gpt", "ai", "fake", "machine", "generated", "llm")
 _HUMAN_LABEL_HINTS = ("human", "real")
 FEATURES = ["classifier_logit", "mean_nll", "burstiness"]
+MIN_LATIN_SHARE = 0.5  # below this the text is not English, so the detector is not applied
 
 
 def _sigmoid(x: float) -> float:
@@ -206,6 +207,16 @@ class AIDetector:
                 "are needed for a meaningful estimate."
             )
             return result
+        latin = latin_letter_share(" ".join(sentences))
+        if latin < MIN_LATIN_SHARE:
+            # GPT-2, the RoBERTa detector and the calibration are English-only;
+            # their output on other scripts is arbitrary and could reach HIGH.
+            result["status"] = "UNSUPPORTED_LANGUAGE"
+            result["notes"].append(
+                f"Only {latin:.0%} of the letters are Latin script; the detector models and their "
+                "calibration are English-only, so no estimate is given."
+            )
+            return result
         features = self.features(sentences)
         probability = self.combine(features)
         result["probability"] = round(100.0 * probability, 1)
@@ -225,6 +236,15 @@ class AIDetector:
             result["confidence"] = "low"
             result["notes"].append("Short text (< 200 words): estimate has high variance.")
         return result
+
+
+def latin_letter_share(text: str) -> float:
+    """Share of alphabetic characters that are Latin script (1.0 if there are none)."""
+    letters = [ch for ch in text if ch.isalpha()]
+    if not letters:
+        return 1.0
+    latin = sum(1 for ch in letters if ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF)
+    return latin / len(letters)
 
 
 def _find_ai_label(id2label: Dict) -> int:

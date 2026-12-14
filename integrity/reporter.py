@@ -196,6 +196,8 @@ class ReportBuilder:
             parts.append(f"AI-generation likelihood is {ai['probability']:.1f}%{confidence}.")
         elif ai.get("status") == "INSUFFICIENT_TEXT":
             parts.append("AI-generation likelihood not estimated: too little non-template prose.")
+        elif ai.get("status") == "UNSUPPORTED_LANGUAGE":
+            parts.append("AI-generation likelihood not estimated: the text is not in Latin script.")
 
         if result.reasons:
             parts.append(f"Risk {result.risk} because " + "; ".join(result.reasons.values()) + ".")
@@ -442,19 +444,42 @@ def _safe_name(doc_id: str) -> str:
     return re.sub(r"[^\w.\-]+", "_", doc_id)
 
 
+def report_names(doc_ids: List[str]) -> Dict[str, str]:
+    """Unique report base name per document id.
+
+    ``_safe_name`` alone can map two inputs to one name ("a b.pdf" and
+    "a_b.pdf", or "nested/a.pdf" and "nested_a.pdf"), and a submission named
+    "summary" would collide with the batch summary; the later report would
+    silently overwrite the earlier one. Names are compared case-insensitively
+    because Windows and macOS file systems are case-insensitive.
+    """
+    used = {"summary"}  # summary.json / summary.md belong to the batch summary
+    names: Dict[str, str] = {}
+    for doc_id in doc_ids:
+        base = candidate = _safe_name(doc_id)
+        suffix = 2
+        while candidate.lower() in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        used.add(candidate.lower())
+        names[doc_id] = candidate
+    return names
+
+
 def write_reports(run: RunResult, output_dir: Path) -> Dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     builder = ReportBuilder(run)
+    names = report_names([r.document.doc_id for r in run.results])
     rows = []
     for result in run.results:
         data = builder.document_json(result)
-        base = _safe_name(result.document.doc_id)
+        base = names[result.document.doc_id]
         _write_json(output_dir / f"{base}.json", data)
         (output_dir / f"{base}.md").write_text(builder.document_markdown(result, data), encoding="utf-8")
         rows.append(data)
     summary = _summary(run, rows)
     _write_json(output_dir / "summary.json", summary)
-    (output_dir / "summary.md").write_text(_summary_markdown(run, summary), encoding="utf-8")
+    (output_dir / "summary.md").write_text(_summary_markdown(run, summary, names), encoding="utf-8")
     return summary
 
 
@@ -502,7 +527,10 @@ def _summary(run: RunResult, rows: List[Dict]) -> Dict:
                 "modality": row["processing"]["modality"],
                 "total_integrity_risk": row["total_integrity_risk"],
                 **row["scores"],
-                "top_peer_match": (row["peer_matches"] + row["multimodal_matches"] or [{}])[0].get("matched_file"),
+                # pair_coverage_percentage is sorted by coverage, so its first key is the
+                # strongest peer OR cross-modal match (peer_matches + multimodal_matches
+                # would list every same-modality match first, however weak).
+                "top_peer_match": next(iter(row["score_details"]["pair_coverage_percentage"]), None),
                 "warnings": row["processing"]["warnings"],
             }
             for row in rows
@@ -519,7 +547,8 @@ def _summary(run: RunResult, rows: List[Dict]) -> Dict:
     }
 
 
-def _summary_markdown(run: RunResult, summary: Dict) -> str:
+def _summary_markdown(run: RunResult, summary: Dict, names: Optional[Dict[str, str]] = None) -> str:
+    names = names or report_names([d["document_id"] for d in summary["documents"]])
     md = [
         "# Batch integrity summary",
         "",
@@ -544,7 +573,7 @@ def _summary_markdown(run: RunResult, summary: Dict) -> str:
             f"| `{doc['document_id']}` | {doc['status']} | {RISK_BADGE[doc['total_integrity_risk']]} | "
             f"{pct(doc['peer_similarity_percentage'])} | {pct(doc['external_similarity_percentage'])} | "
             f"{pct(doc['ai_generated_probability'])} | {doc['top_peer_match'] or '–'} | "
-            f"[md]({_safe_name(doc['document_id'])}.md) |"
+            f"[md]({names[doc['document_id']]}.md) |"
         )
 
     matrix = summary["peer_coverage_matrix"]
