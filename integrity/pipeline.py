@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 
 # Files in the input folder that are metadata, not submissions.
 IGNORED_FILE_NAMES = {"dataset_manifest.json", "readme.md", "readme.txt", "desktop.ini", "thumbs.db"}
+# Files a run writes to its output folder besides the per-document reports.
+RUN_OUTPUT_NAMES = {"summary.json", "summary.md", "run.log"}
 
 
 @dataclass
@@ -61,7 +63,8 @@ def discover_files(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]:
     ``.ipynb_checkpoints`` ...) are skipped: such folders hold stale copies of
     real submissions, which would otherwise be reported as 100 % copies.
     Folders in ``exclude`` (e.g. a report folder created inside the input
-    folder) are skipped as well, unless one is the input folder itself.
+    folder) are skipped as well. If one is the input folder itself, only the
+    files a run writes there are skipped (see ``_drop_run_outputs``).
     """
     root = input_dir.resolve()
     excluded = [folder for folder in (Path(p).resolve() for p in exclude) if folder != root]
@@ -75,7 +78,29 @@ def discover_files(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]:
         if any(path.resolve().is_relative_to(folder) for folder in excluded):
             continue
         files.append(path)
+    if any(Path(p).resolve() == root for p in exclude):
+        files = _drop_run_outputs(files, input_dir)
     return files
+
+
+def _drop_run_outputs(files: List[Path], input_dir: Path) -> List[Path]:
+    """Skip what earlier runs wrote when the output folder is the input folder:
+    run.log, summary.json/.md and the <report name>.json/.md of each
+    submission. Other .json/.md files are kept. Report names are computed both
+    from every file found and from the files left, so reports of reports
+    written before this check existed are caught as well."""
+    from .reporter import report_names  # the reporter imports this module
+
+    def written_by_run(candidates: List[Path]) -> set:
+        names = report_names([path.relative_to(input_dir).as_posix() for path in candidates])
+        return RUN_OUTPUT_NAMES | {f"{name}{ext}".lower() for name in names.values() for ext in (".json", ".md")}
+
+    def is_output(path: Path, outputs: set) -> bool:
+        return path.parent == input_dir and path.name.lower() in outputs
+
+    outputs = written_by_run(files)
+    outputs |= written_by_run([path for path in files if not is_output(path, outputs)])
+    return [path for path in files if not is_output(path, outputs)]
 
 
 class IntegrityPipeline:

@@ -107,7 +107,8 @@ def main(argv=None) -> int:
         config.ai.enabled = False
 
     started = time.perf_counter()
-    # The report folder may sit inside the input folder; never ingest its contents.
+    # The report folder may sit inside the input folder (or be the input folder);
+    # never ingest the reports, summary or log of an earlier run.
     run = IntegrityPipeline(config, ROOT).run(input_dir, exclude=[output_dir])
     summary = write_reports(run, output_dir)
 
