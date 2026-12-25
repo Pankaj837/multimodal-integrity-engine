@@ -40,6 +40,10 @@ _CITATION_PATTERNS = [
     re.compile(r"\bdoi:|\bdoi\.org/|\bISBN\b|https?://|\bRetrieved from\b", re.I),
 ]
 _CITATION_MAX_WORDS = 60
+# A short entry without a final full stop ("Porter M E, Competitive Strategy,
+# Free Press, 1980") is classified as a heading; inside a References section a
+# "heading" with a comma or a year is such an entry, not the next section.
+_ENTRY_LIKE = re.compile(r",|\b(?:1[5-9]|20)\d\d\b")
 
 
 def count_words(text: str) -> int:
@@ -98,8 +102,11 @@ def blocks_to_sentences(
         if not text:
             continue
         kind = block.kind
-        if kind == SentenceKind.HEADING:
-            in_references = bool(_REFERENCE_HEADING.match(text))
+        if kind != SentenceKind.TABLE and _REFERENCE_HEADING.match(text):
+            # "References:" ends with a colon, so it is not classified as a heading.
+            in_references, kind = True, SentenceKind.HEADING
+        elif kind == SentenceKind.HEADING and not (in_references and _ENTRY_LIKE.search(text)):
+            in_references = False
         elif in_references or is_citation(text):
             kind = SentenceKind.CITATION
 

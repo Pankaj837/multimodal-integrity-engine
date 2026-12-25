@@ -59,6 +59,26 @@ def test_reference_section_sentences_are_citations_not_evidence():
     assert [s.eligible for s in sentences] == [True, False, False]
 
 
+def test_reference_heading_with_colon_and_entries_without_full_stop():
+    """"References:" is not classified as a heading, and a short entry with no
+    final full stop is; neither may let a shared bibliography count as copying."""
+    blocks = [
+        Block("Our analysis shows that procurement drives the margin decline in every region.", SentenceKind.TEXT),
+        Block("References:", SentenceKind.TEXT),
+        Block("Porter M E, Competitive Strategy, Free Press, New York, 1980", SentenceKind.HEADING),
+        Block("Kotler P, Keller K L. Marketing Management, 15th edition, Pearson Education, New Delhi, 2016.",
+              SentenceKind.TEXT),
+        Block("Appendix", SentenceKind.HEADING),
+        Block("The appendix lists the store audit results for each of the four pilot regions.", SentenceKind.TEXT),
+    ]
+    sentences = blocks_to_sentences(blocks, 0, 6)
+    assert [s.kind for s in sentences] == [
+        SentenceKind.TEXT, SentenceKind.HEADING, SentenceKind.CITATION, SentenceKind.CITATION,
+        SentenceKind.HEADING, SentenceKind.TEXT,
+    ]
+    assert [s.eligible for s in sentences] == [True, False, False, False, False, True]
+
+
 def test_short_sentences_are_not_evidence():
     sentences = blocks_to_sentences([Block("Thank you. This longer sentence certainly counts as evidence here.")], 0, 6)
     assert [s.eligible for s in sentences] == [False, True]
