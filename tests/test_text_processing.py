@@ -79,6 +79,28 @@ def test_reference_heading_with_colon_and_entries_without_full_stop():
     assert [s.eligible for s in sentences] == [True, False, False, False, False, True]
 
 
+def test_long_prose_after_references_is_assessed_not_a_citation():
+    """Prose placed after a reference list (no heading in between) ends the
+    section; a long entry that begins like one is still a citation."""
+    prose = ("Kestrel should sign forward contracts for edible oil covering half of its annual requirement, "
+             "and it should pilot contract farming for potatoes with two farmer producer organisations so that "
+             "the board can track gross margin by product family and trade spend as a share of revenue. ") * 3
+    long_entry = "Kotler, P., " + "Keller, K. L., " * 25 + "(2016). Marketing Management. Pearson."
+    assert count_words(long_entry) > 60
+    blocks = [
+        Block("References", SentenceKind.HEADING),
+        Block("Porter, M. E. (1980). Competitive Strategy. Free Press.", SentenceKind.TEXT),
+        Block(long_entry, SentenceKind.TEXT),
+        Block(prose, SentenceKind.TEXT),
+    ]
+    sentences = blocks_to_sentences(blocks, 0, 6)
+    assert [s.kind for s in sentences] == [
+        SentenceKind.HEADING, SentenceKind.CITATION, SentenceKind.CITATION,
+        SentenceKind.TEXT, SentenceKind.TEXT, SentenceKind.TEXT,
+    ]
+    assert all(s.eligible for s in sentences[3:])
+
+
 def test_short_sentences_are_not_evidence():
     sentences = blocks_to_sentences([Block("Thank you. This longer sentence certainly counts as evidence here.")], 0, 6)
     assert [s.eligible for s in sentences] == [False, True]
