@@ -167,3 +167,64 @@ def test_corrupt_embedding_cache_is_rebuilt_not_fatal(tmp_path):
     assert calls == [2, 2]
     assert cached_encode(tmp_path, "ref", "m", texts, encode).shape == (2, 4)  # valid cache is reused
     assert calls == [2, 2] and not list(tmp_path.glob("*.partial"))
+
+
+def test_context_match_keeps_the_strongest_sentence_not_the_first():
+    """Two related target chunks propose different sentences for one query sentence."""
+    from integrity.matching import Collection, find_sentence_pairs
+    from integrity.models import Chunk
+
+    def collection(texts, sentence_vectors, chunk_groups, chunk_vectors):
+        document = Document(doc_id="d", path="", file_type="txt")
+        document.sentences = blocks_to_sentences([Block(t) for t in texts], 0, 3)
+        document.chunks = [Chunk(0, i, ids, "", 0) for i, ids in enumerate(chunk_groups)]
+        keys = [(0, s.index) for s in document.sentences]
+        return Collection([document], keys, _unit(sentence_vectors), [(0, i) for i in range(len(chunk_groups))],
+                          _unit(chunk_vectors))
+
+    query = collection(["Kestrel should hedge edible oil purchases for the next season."],
+                       [[1, 0, 0, 0]], [[0]], [[0, 0, 0, 1]])
+    target = collection(["Store audits in the two northern regions found empty shelves on most weekday mornings.",
+                         "Kestrel ought to lock in edible oil prices for the coming season."],
+                        [[0.65, 0.76, 0, 0], [0.80, 0, 0.60, 0]], [[0], [1]],
+                        [[0, 0.31, 0, 0.95], [0, 0, 0.44, 0.90]])
+    pair = find_sentence_pairs(query, target, MatchingConfig(), same_corpus=False)[(0, 0)]
+    assert pair.method == "context" and pair.target_row == 1 and np.isclose(pair.similarity, 0.80, atol=0.01)
+
+
+class _HashEmbedder:
+    """Identical text -> identical unit vector; different text -> unrelated vector."""
+
+    dim, max_seq_length = 64, 256
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def encode(self, texts):
+        import hashlib
+
+        rows = [np.random.default_rng(int(hashlib.md5(t.encode()).hexdigest()[:8], 16)).normal(size=64)
+                for t in texts]
+        return _unit(rows) if rows else np.zeros((0, 64), np.float32)
+
+    def count_tokens(self, texts):
+        return [len(t.split()) for t in texts]
+
+
+def test_peer_search_finds_every_file_of_a_group_below_the_boilerplate_threshold(tmp_path, monkeypatch):
+    """Five files share a paragraph; six would make it template text. With top_k=2
+    each file must still be matched to all four others."""
+    from conftest import PARAGRAPH, make_docx
+
+    from integrity import pipeline
+    from integrity.config import Config
+
+    monkeypatch.setattr(pipeline, "Embedder", _HashEmbedder)
+    for i in range(5):
+        make_docx(tmp_path / f"s{i}.docx", [f"Team {i} writes its own opening sentence about pricing here.", PARAGRAPH])
+    config = Config()
+    config.ai.enabled, config.reference_dir, config.models.device = False, str(tmp_path / "none"), "cpu"
+    config.matching.top_k = 2
+    config.boilerplate.min_documents, config.boilerplate.min_document_fraction = 6, 0.0
+    result = pipeline.IntegrityPipeline(config, tmp_path).run(tmp_path)
+    assert [len(r.pair_coverage) for r in result.results] == [4] * 5

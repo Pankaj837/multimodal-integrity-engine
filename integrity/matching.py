@@ -171,7 +171,9 @@ def find_sentence_pairs(
             elif levenshtein >= cfg.near_verbatim_levenshtein:
                 offer(q_row, rows, sim, "lexical", levenshtein)
 
-    # 2. Context-supported matching inside strongly related chunk pairs.
+    # 2. Context-supported matching inside strongly related chunk pairs. A
+    #    direct or lexical pair is kept; among context candidates the best wins.
+    direct = set(best)
     owners = query.chunk_owners if same_corpus else None
     chunk_hits = target.chunk_index.search(query.chunk_vectors, cfg.top_k, owners)
     for q_chunk_row, hits in enumerate(chunk_hits):
@@ -185,7 +187,7 @@ def find_sentence_pairs(
             sims = query.sentence_vectors[q_rows] @ target.sentence_vectors[t_rows].T
             for i, q_row in enumerate(q_rows):
                 j = int(np.argmax(sims[i]))
-                if sims[i, j] >= cfg.context_sentence_threshold and (q_row, t_doc) not in best:
+                if sims[i, j] >= cfg.context_sentence_threshold and (q_row, t_doc) not in direct:
                     levenshtein, rows = best_lexical_window(query, target, q_row, t_rows[j])
                     offer(q_row, rows, float(sims[i, j]), "context", levenshtein)
     return best

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
@@ -180,7 +180,11 @@ class IntegrityPipeline:
 
         # 6. Matching ----------------------------------------------------------
         clock = time.perf_counter()
-        peer_pairs = find_sentence_pairs(submissions, submissions, cfg.matching, same_corpus=True)
+        # A sentence shared by fewer files than the boilerplate threshold still
+        # counts as copying, so every one of those files must be retrievable.
+        peer_k = max(cfg.matching.top_k, boilerplate_stats["threshold_documents"] + 1)
+        peer_cfg = replace(cfg.matching, top_k=peer_k)
+        peer_pairs = find_sentence_pairs(submissions, submissions, peer_cfg, same_corpus=True)
         peer_passages = assemble_passages(submissions, submissions, peer_pairs, cfg.matching)
         external_passages: Dict[int, List[Passage]] = {}
         if references is not None:
