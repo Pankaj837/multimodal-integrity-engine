@@ -16,6 +16,9 @@ The three features are combined with a logistic-regression calibration
 ``scripts/calibrate_ai.py`` on a separate benchmark: human paragraphs from
 pre-ChatGPT Wikipedia revisions vs. LLM-generated paragraphs. If the
 calibration file is missing, the classifier probability is used alone.
+On that benchmark the classifier carries almost all the weight; the fitted
+perplexity weight is small and has the opposite sign to the feature's own
+direction, so the combination is not an independent check on the classifier.
 
 Limitations are real and documented in EVALUATION.md: detectors are
 unreliable on short texts, on non-native or highly formulaic human writing,

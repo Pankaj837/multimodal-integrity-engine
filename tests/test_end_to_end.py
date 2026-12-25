@@ -144,6 +144,22 @@ def test_reports_inside_input_folder_and_unencodable_console(tmp_path, monkeypat
         assert [d["document_id"] for d in summary["documents"]] == ["报告.docx"]
 
 
+def test_output_folder_equal_to_input_folder_skips_only_earlier_run_outputs(tmp_path):
+    """With --output_dir equal to --input_dir the reports, summary and run.log
+    of earlier runs were ingested, so the batch grew on every run. Only those
+    files are skipped: any other .json/.md file is still a submission."""
+    folder = tmp_path / "in"
+    folder.mkdir()
+    make_docx(folder / "original.docx", [ORIGINAL])
+    (folder / "notes.md").write_text("Notes kept next to the submissions.", encoding="utf-8")
+    for _ in range(2):
+        code = run_integrity_check.main(["--input_dir", str(folder), "--output_dir", str(folder), "--no_ai",
+                                         "--log_level", "WARNING"])
+        assert code == 0
+        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+        assert sorted(d["document_id"] for d in summary["documents"]) == ["notes.md", "original.docx"]
+
+
 def test_top_peer_match_is_the_strongest_match_of_either_kind():
     from integrity.config import Config
     from integrity.pipeline import RunResult

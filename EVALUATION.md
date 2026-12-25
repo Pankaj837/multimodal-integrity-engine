@@ -4,7 +4,7 @@ This document measures the engine against the ground truth in `sample_submission
 
 ```bash
 python scripts/evaluate.py        # writes evaluation/results.json and refreshes the Results section below
-pytest                            # 59 unit / integration / edge-case tests
+pytest                            # 61 unit / integration / edge-case tests
 ```
 
 ## 1. What is evaluated and how
@@ -122,7 +122,7 @@ Pair-level metrics plus recovered coverage: planted peer pairs (01↔02, 03↔04
   * The chunk-context threshold has a clear safe band. At 0.75 there are 2 false pairs, 0.80–0.85 is clean, and at 0.90 the paraphrase is lost. The default of 0.85 sits inside the band.
   * Pair-level results are **flat across sentence thresholds 0.75–0.95**. The evidence-strength filter makes the engine insensitive to this choice, which is the robustness wanted from a threshold nobody can tune per challenge. The row "No evidence filter + sentence threshold 0.80" shows what the filter prevents.
   * The lexical rescue and merge window do not change pair-level numbers here. They fix **attribution**: without them, `pitch_02`'s first sentence and `submission_09`'s merged "Gross margin" sentence were credited to the wrong source sentence (failures F3/F4 below).
-* **AI detection:** the RoBERTa classifier carries almost all the signal (AUC 0.955). Perplexity (0.76) and burstiness (0.65) are weak on their own, and the fitted weights give them almost nothing. On this benchmark the calibrated combination does **not** beat the classifier at ranking (LOO AUC 0.941 vs 0.955, the same accuracy). It is kept because it turns the classifier's saturated 0.999/0.001 outputs into graded probabilities, and because the perplexity features remain an independent check if a future model fools the classifier. On the submissions, the LLM-written `submission_06` scores **93 %**; human-style files score 4–17 %.
+* **AI detection:** the RoBERTa classifier carries almost all the signal (AUC 0.955). Perplexity (0.76) and burstiness (0.65) are weak on their own, and the fitted weights give them almost nothing. On this benchmark the calibrated combination does **not** beat the classifier at ranking (LOO AUC 0.941 vs 0.955, the same accuracy). It is kept because it turns the classifier's saturated 0.999/0.001 outputs into graded probabilities. It is **not** an independent check on the classifier: once the classifier logit is in the model, the fitted perplexity weight is small and points the wrong way (+0.145 per standard deviation of mean NLL, although AI text has the lower NLL, 2.96 vs 3.32 on average), so lower perplexity slightly *lowers* the AI probability. A future model that fools the classifier would fool the combined score too. On the submissions, the LLM-written `submission_06` scores **93 %**; human-style files score 4–17 %.
 
 ## 3. Failure analysis
 
@@ -211,16 +211,16 @@ The 95 % Wilson interval for a 3/3 recall is roughly [0.44, 1.0]. The numbers ab
 
 ## 6. Tests
 
-`pytest` runs 59 tests in about 30 s (CPU). They cover:
+`pytest` runs 61 tests in about 30 s (CPU). They cover:
 
 * normalisation (ligatures, hyphenation, control characters) and sentences that run over a PDF page break;
 * header/footer removal, including the safety valve;
-* sentence splitting and citation detection, including a `References:` heading and entries without a final full stop;
+* sentence splitting and citation detection, including a `References:` heading, entries without a final full stop and prose placed after the list;
 * chunk budget and overlap;
 * inner product = cosine, and document-level self-exclusion;
 * range-search tie handling, and HNSW vs Flat agreement;
 * the boilerplate rule and how its threshold scales with corpus size, and peer search finding every file of a group just below it;
 * lexical metrics, coverage maths and risk rules, and context matching keeping the strongest sentence;
 * extraction edge cases: zero-byte, random bytes, truncated, password-protected, image-only, corrupt and truncated DOCX, DOCX with Track Changes, content controls, nested tables and vertically merged cells, PDF renamed `.docx`, DOCX embedding an uncompressed PDF, PNG, UTF-8 and UTF-16 TXT, a video without an audio stream, and a video **with a silent audio stream** (checks that Whisper does not hallucinate);
-* end-to-end CLI runs: report schema with ASCII keys, cross-format exact copy, self-match exclusion, Unicode file names, nested folders, ignored manifest and hidden folders, colliding report names, an output folder inside the input folder, a console that cannot encode a file name, empty input folder, missing folder exit code, and rejection of misspelled config keys;
+* end-to-end CLI runs: report schema with ASCII keys, cross-format exact copy, self-match exclusion, Unicode file names, nested folders, ignored manifest and hidden folders, colliding report names, an output folder inside (or equal to) the input folder, a console that cannot encode a file name, empty input folder, missing folder exit code, and rejection of misspelled config keys;
 * a corrupt embedding cache, the summary's top match, and the AI detector declining non-Latin text.
