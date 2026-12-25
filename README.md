@@ -4,7 +4,7 @@
 
 > The version submitted for the challenge is tagged
 > [`submission`](https://github.com/Pankaj837/multimodal-integrity-engine/tree/submission); later commits add the license,
-> continuous integration (lint, the 53 tests, a full pipeline run and the five-scenario ground-truth check on every push)
+> continuous integration (lint, the 59 tests, a full pipeline run and the five-scenario ground-truth check on every push)
 > and robustness fixes listed in [Changes after submission](#12-changes-after-submission).
 
 A CLI pipeline that ingests a folder of **PDF, DOCX and MP4** submissions, turns every file into located text (page, paragraph or video timestamp), and scores each submission on three separate signals:
@@ -20,7 +20,7 @@ Every flag comes with the **exact matching passages**, sentence-by-sentence alig
 | Brief scenarios 1–5 | **5 / 5 pass** (automatically checked against ground truth) |
 | Pair-level copy detection (78 pairs) | **Precision 1.00 · Recall 1.00** (exact, paraphrase, cross-modal) |
 | AI-text detector (54-paragraph benchmark, leave-one-out) | **ROC-AUC 0.94 · accuracy 0.91** |
-| Test suite | **53 tests pass** (`pytest`) |
+| Test suite | **59 tests pass** (`pytest`) |
 
 These are results on a small synthetic dataset. See [EVALUATION.md](EVALUATION.md) for the confusion matrices, ablations, failure analysis and caveats.
 
@@ -47,7 +47,7 @@ python run_integrity_check.py --input_dir ./sample_submissions --output_dir ./re
 | Optional command | Purpose |
 |---|---|
 | `python scripts/download_models.py` | Pre-fetch all models (e.g. before going offline) |
-| `pytest` | Run the 53 unit/integration tests (generates edge-case files on the fly) |
+| `pytest` | Run the 59 unit/integration tests (generates edge-case files on the fly) |
 | `python scripts/evaluate.py` | Re-compute every metric in EVALUATION.md against `dataset_manifest.json` |
 | `python scripts/calibrate_ai.py` | Rebuild the AI-detector benchmark and its calibration |
 | `python scripts/build_dataset.py` | Regenerate the sample dataset (needs `requirements-dev.txt`, Windows SAPI voices) |
@@ -357,3 +357,11 @@ A second audit after the `submission` tag fixed the following edge cases. None o
 * **AI detector on non-Latin text**: the English-only models produced an arbitrary (possibly HIGH) probability; such text now returns `null` with status `UNSUPPORTED_LANGUAGE`.
 * **`top_peer_match` in the summary** listed any same-modality match before a stronger cross-modal one; it is now the file with the highest coverage.
 * `av` is pinned to 18.1.1 (18.1.0 was yanked upstream for a double free when decoding audio).
+
+Later fixes, each with a regression test (53 → 59 tests). None of these cases occurs in the sample dataset either: extraction, segmentation and matching give the same results on the sample documents.
+
+* **Track Changes and content controls in .docx**: text typed with Track Changes on (`w:ins`), text inside block-level content controls and text in nested tables was skipped, so a copy pasted with Track Changes on scored 0 %. It is now read; deleted text is still ignored.
+* **Vertically merged table cells** were read once for every row they span.
+* **Reference lists**: a `References:` heading with a colon, or a short entry with no final full stop (which looks like a heading and ended the section), let a shared bibliography count as copying.
+* **Large batches**: a paragraph shared by 12 or more files, but by fewer than the template threshold, was matched to only `top_k` (10) of the others. The peer search now retrieves at least as many neighbours as the threshold; for batches of up to 90 files nothing changes.
+* **Context matches** kept the first candidate sentence in a target file, not the strongest one.
