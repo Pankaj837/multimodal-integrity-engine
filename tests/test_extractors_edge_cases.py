@@ -149,3 +149,65 @@ def test_docx_containing_an_uncompressed_pdf_is_still_a_docx(tmp_path):
             rebuilt.writestr(item, original.read(item.filename))
     assert b"%PDF-" in path.read_bytes()[:1024]
     assert detect_file_type(path) == "docx"
+
+
+def _tracked(runs, tag):
+    """Wrap python-docx runs in <w:ins> or <w:del>, as Word does with Track Changes on."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    for run in [r._r for r in runs]:
+        wrapper = OxmlElement(tag)
+        wrapper.set(qn("w:id"), "1")
+        wrapper.set(qn("w:author"), "a")
+        run.addprevious(wrapper)
+        wrapper.append(run)
+        if tag == "w:del":
+            for t in run.findall(qn("w:t")):
+                t.tag = qn("w:delText")
+
+
+def test_docx_text_typed_with_track_changes_is_kept_and_deleted_text_is_not(tmp_path, transcriber):
+    import docx
+
+    first, second, third = PARAGRAPH.split(". ", 2)
+    document = docx.Document()
+    document.add_paragraph(first + ".")
+    _tracked(document.add_paragraph(second + ".").runs, "w:ins")
+    paragraph = document.add_paragraph(third)
+    _tracked([paragraph.add_run(" Removed text that the author deleted later.")], "w:del")
+    document.save(str(tmp_path / "tracked.docx"))
+    blocks = _extract(tmp_path / "tracked.docx", transcriber).blocks
+    assert [b.text for b in blocks] == [first + ".", second + ".", third]
+
+
+def test_docx_content_controls_and_nested_tables_are_read_in_order(tmp_path, transcriber):
+    import docx
+    from docx.oxml import OxmlElement
+
+    first, second, third = PARAGRAPH.split(". ", 2)
+    document = docx.Document()
+    document.add_paragraph(first + ".")
+    control, content = OxmlElement("w:sdt"), OxmlElement("w:sdtContent")
+    control.append(content)
+    inside = document.add_paragraph(second + ".")
+    inside._p.addprevious(control)
+    content.append(inside._p)
+    outer = document.add_table(rows=1, cols=1)
+    outer.cell(0, 0).add_table(1, 1).cell(0, 0).text = third
+    document.save(str(tmp_path / "controls.docx"))
+    blocks = _extract(tmp_path / "controls.docx", transcriber).blocks
+    assert [b.text for b in blocks] == [first + ".", second + ".", third]
+
+
+def test_docx_vertically_merged_cell_is_read_once(tmp_path, transcriber):
+    import docx
+
+    document = docx.Document()
+    table = document.add_table(rows=3, cols=2)
+    table.cell(0, 0).merge(table.cell(2, 0)).text = PARAGRAPH
+    for row in range(3):
+        table.cell(row, 1).text = f"Q{row + 1}"
+    document.save(str(tmp_path / "merged.docx"))
+    blocks = _extract(tmp_path / "merged.docx", transcriber).blocks
+    assert [b.text for b in blocks] == [PARAGRAPH, "Q1", "Q2", "Q3"]
