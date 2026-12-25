@@ -81,7 +81,8 @@ def test_reference_heading_with_colon_and_entries_without_full_stop():
 
 def test_long_prose_after_references_is_assessed_not_a_citation():
     """Prose placed after a reference list (no heading in between) ends the
-    section; a long entry that begins like one is still a citation."""
+    section, also when it is split into short paragraphs; a long entry that
+    begins like one is still a citation."""
     prose = ("Kestrel should sign forward contracts for edible oil covering half of its annual requirement, "
              "and it should pilot contract farming for potatoes with two farmer producer organisations so that "
              "the board can track gross margin by product family and trade spend as a share of revenue. ") * 3
@@ -99,6 +100,11 @@ def test_long_prose_after_references_is_assessed_not_a_citation():
         SentenceKind.TEXT, SentenceKind.TEXT, SentenceKind.TEXT,
     ]
     assert all(s.eligible for s in sentences[3:])
+
+    short = prose.split(". ")[0] + "."      # one short paragraph of the same prose
+    assert count_words(short) <= 60
+    sentences = blocks_to_sentences(blocks[:2] + [Block(short, SentenceKind.TEXT)], 0, 6)
+    assert [s.kind for s in sentences] == [SentenceKind.HEADING, SentenceKind.CITATION, SentenceKind.TEXT]
 
 
 def test_short_sentences_are_not_evidence():

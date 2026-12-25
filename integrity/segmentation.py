@@ -45,6 +45,7 @@ _CITATION_MAX_WORDS = 60
 # Free Press, 1980") is classified as a heading; inside a References section a
 # "heading" with a comma or a year is such an entry, not the next section.
 _ENTRY_LIKE = re.compile(r",|\b(?:1[5-9]|20)\d\d\b")
+_YEAR = re.compile(r"\b(?:1[5-9]|20)\d\d[a-z]?\b")
 
 
 def count_words(text: str) -> int:
@@ -85,11 +86,13 @@ def is_citation(text: str) -> bool:
 
 
 def _is_reference_entry(text: str) -> bool:
-    """Inside a References section any short block is an entry, whatever its
-    format; a longer one only if it begins like one ("Surname, X." or
-    "Author (year)."), so that a long multi-author entry still counts."""
+    """Inside a References section a short block is an entry if it has a year
+    or looks like one (any citation pattern); a longer one only if it begins
+    like one ("Surname, X." or "Author (year)."), so that a long multi-author
+    entry still counts. Short prose with neither is text, so splitting pasted
+    text into short paragraphs does not hide it."""
     if count_words(text) <= _CITATION_MAX_WORDS:
-        return True
+        return bool(_YEAR.search(text)) or any(p.search(text) for p in _CITATION_PATTERNS)
     return any(p.search(text) for p in _CITATION_PATTERNS[:2])
 
 
@@ -121,9 +124,9 @@ def blocks_to_sentences(
         elif in_references and _is_reference_entry(text):
             kind = SentenceKind.CITATION
         elif in_references:
-            # A long block that does not begin like an entry is prose placed
-            # after the list (e.g. pasted text with no heading): it ends the
-            # section and is assessed like any other paragraph.
+            # A block that does not look like an entry is prose placed after
+            # the list (e.g. pasted text with no heading): it ends the section
+            # and is assessed like any other paragraph.
             in_references = False
         elif is_citation(text):
             kind = SentenceKind.CITATION
