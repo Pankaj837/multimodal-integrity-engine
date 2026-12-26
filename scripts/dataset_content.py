@@ -11,7 +11,7 @@ output produced from a plain instruction. Files labelled ``human_style`` were
 written to emulate student writing (uneven sentence length, first person,
 informal asides, local detail). Because their true provenance is AI-assisted,
 the AI-detector is evaluated primarily on a separate benchmark of genuinely
-human pre-2022 Wikipedia paragraphs (benchmarks/ai_detection/).
+human pre-ChatGPT Wikipedia paragraphs (benchmarks/ai_detection/).
 
 Each document is a list of (kind, text) items:
     ("title", ...) ("heading", ...) ("para", ...) ("bullets", [...])

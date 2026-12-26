@@ -333,7 +333,7 @@ def make_manifest(durations: dict) -> dict:
             "All texts were drafted with AI assistance for this assessment. 'ai_generated' = unedited "
             "default-style LLM output from a plain instruction. 'human_style' = written to emulate student "
             "writing. Because human_style files are not genuinely human-authored, AI detection is evaluated "
-            "primarily on benchmarks/ai_detection (genuinely human pre-2022 Wikipedia vs LLM text). Speech was "
+            "primarily on benchmarks/ai_detection (genuinely human pre-ChatGPT Wikipedia vs LLM text). Speech was "
             "synthesised with offline Windows SAPI voices (David, Zira)."
         ),
         "files": [

@@ -73,7 +73,7 @@ Coverage of each planted pair (how much of the copying file was recovered):
 
 ### AI-detector benchmark
 
-26 human paragraphs (pre-2022 Wikipedia) vs 28 LLM-generated paragraphs on the same topics.
+26 human paragraphs (pre-ChatGPT Wikipedia) vs 28 LLM-generated paragraphs on the same topics.
 
 | Detector | ROC-AUC | Accuracy | Precision | Recall | Confusion |
 |---|---|---|---|---|---|
@@ -167,7 +167,7 @@ These are real failures observed while building and evaluating the engine. Each 
 
 ### F7. Limits of the AI-detection evaluation (honest caveats)
 
-* The "human-style" submissions were drafted with AI assistance to emulate student writing (see the manifest's provenance note), so the 11/11 correct AI decisions on submissions are **weak evidence**. The benchmark with genuinely human pre-2022 text is the meaningful measurement.
+* The "human-style" submissions were drafted with AI assistance to emulate student writing (see the manifest's provenance note), so the 11/11 correct AI decisions on submissions are **weak evidence**. The benchmark with genuinely human pre-ChatGPT text is the meaningful measurement.
 * On that benchmark the detector makes 2 false positives and 3 false negatives out of 54. One AI paragraph (`ai_28`, on psychological pricing) scored only 0.115 from the classifier.
 * The AI benchmark texts were written by a single LLM and both classes are in encyclopedic style. Other LLMs, student essays, and text that was AI-drafted and then human-edited will be harder. Detectors are documented to be biased against non-native English writers (Liang et al., 2023, *GPT detectors are biased against non-native English writers*).
 * Short texts and transcripts are therefore reported as `INSUFFICIENT_TEXT` or low-confidence, and a low-confidence AI score can never push a file to HIGH.

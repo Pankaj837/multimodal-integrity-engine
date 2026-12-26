@@ -90,7 +90,7 @@ integrity/                  the engine (one module per stage)
   pipeline.py               orchestration (extract -> analyse)
   resources/ai_calibration.json
 sample_submissions/         15 test files + dataset_manifest.json (ground truth)
-reference_corpus/           14 pinned pre-2022 Wikipedia articles (external "web")
+reference_corpus/           14 pinned pre-ChatGPT Wikipedia articles (external "web")
 benchmarks/ai_detection/    human vs AI paragraphs used to calibrate the AI detector
 scripts/                    dataset builder, evaluation, calibration, model download
 tests/                      pytest suite (edge cases generated on the fly)
