@@ -124,10 +124,11 @@ def blocks_to_sentences(
         elif in_references and _is_reference_entry(text):
             kind = SentenceKind.CITATION
         elif in_references:
-            # A block that does not look like an entry is prose placed after
-            # the list (e.g. pasted text with no heading): it ends the section
-            # and is assessed like any other paragraph.
-            in_references = False
+            # A block that does not look like an entry is assessed like any
+            # other paragraph. Only a long one is prose placed after the list
+            # (e.g. pasted text with no heading) and ends the section; a short
+            # one may be an entry without a year, with more entries after it.
+            in_references = count_words(text) <= _CITATION_MAX_WORDS
         elif is_citation(text):
             kind = SentenceKind.CITATION
 
