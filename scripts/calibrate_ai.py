@@ -73,7 +73,7 @@ def main() -> int:
     texts = [s["text"] for s in human] + [s["text"] for s in ai]
     labels = np.array([0] * len(human) + [1] * len(ai))
     ids = [s["id"] for s in human] + [s["id"] for s in ai]
-    print(f"Benchmark: {len(human)} human (pre-2022 Wikipedia) + {len(ai)} AI-generated paragraphs")
+    print(f"Benchmark: {len(human)} human (pre-ChatGPT Wikipedia) + {len(ai)} AI-generated paragraphs")
 
     detector = AIDetector(load_config(ROOT / "config.yaml"), ROOT)
     detector.calibration = None  # raw features only

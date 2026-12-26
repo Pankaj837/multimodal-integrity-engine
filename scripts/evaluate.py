@@ -231,7 +231,7 @@ def render(results: dict) -> str:
     ai = results["ai_benchmark"]
     loo, clf = ai["combined_leave_one_out"], ai["classifier_alone_at_0.5"]
     lines += ["### AI-detector benchmark", "",
-              f"{ai['benchmark']['human_samples']} human paragraphs (pre-2022 Wikipedia) vs "
+              f"{ai['benchmark']['human_samples']} human paragraphs (pre-ChatGPT Wikipedia) vs "
               f"{ai['benchmark']['ai_samples']} LLM-generated paragraphs on the same topics.", "", table(
                   [["RoBERTa classifier alone (p ≥ 0.5)", clf["roc_auc"], clf["accuracy"], clf["precision"],
                     clf["recall"], f"{clf['confusion_matrix']}"],
