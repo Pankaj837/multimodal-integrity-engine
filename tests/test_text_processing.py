@@ -107,6 +107,16 @@ def test_long_prose_after_references_is_assessed_not_a_citation():
     assert [s.kind for s in sentences] == [SentenceKind.HEADING, SentenceKind.CITATION, SentenceKind.TEXT]
 
 
+def test_an_entry_without_a_year_does_not_end_the_reference_list():
+    blocks = [Block("References", SentenceKind.HEADING)] + [Block(t, SentenceKind.TEXT) for t in (
+        "Tata Motors annual report and investor presentation, company website.",
+        "Barney J, Firm resources and sustained competitive advantage, Journal of Management, 1991.",
+        "Porter M E, Competitive strategy: techniques for analyzing industries, Free Press, 1980.",
+    )]
+    sentences = blocks_to_sentences(blocks, 0, 6)
+    assert [s.kind for s in sentences[2:]] == [SentenceKind.CITATION, SentenceKind.CITATION]
+
+
 def test_short_sentences_are_not_evidence():
     sentences = blocks_to_sentences([Block("Thank you. This longer sentence certainly counts as evidence here.")], 0, 6)
     assert [s.eligible for s in sentences] == [False, True]
