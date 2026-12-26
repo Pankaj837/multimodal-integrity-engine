@@ -115,7 +115,7 @@ Pair-level metrics plus recovered coverage: planted peer pairs (01↔02, 03↔04
 ## 2. Reading the results
 
 * **The three planted copy relationships are all found, and none of the 75 independent pairs is flagged.** That includes the hard negative `submission_07` (same case, same vocabulary, written independently) and the AI-generated answer, which is generic and topically close to everything.
-* **Recall depth matters as much as recall.** The paraphrase pair is recovered at 81 % of its assessed words (11 of 13 sentences, each paraphrased). The cross-modal pair is recovered at 87 %: the spoken intro "Hello, here is our pitch…" is correctly *not* matched. The external copies are recovered at 52 % (`submission_09`, which is half original) and 86 % (`pitch_02`).
+* **Recall depth matters as much as recall.** The paraphrase pair is recovered at 81.5 % of its assessed words (11 of 13 sentences, each paraphrased). The cross-modal pair is recovered at 87 %: the spoken intro "Hello, here is our pitch…" is correctly *not* matched. The external copies are recovered at 52 % (`submission_09`, which is half original) and 86 % (`pitch_02`).
 * **Each component earns its place** (ablations):
   * Without boilerplate detection, precision falls to **0.25**: the shared prompt alone links all 5 template files.
   * Without chunk-context matching, the paraphrase pair is **missed**. The lexical-only baseline misses it too. This is exactly the failure of "traditional word-matching tools" that the brief describes.
