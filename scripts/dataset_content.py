@@ -4,7 +4,7 @@ All companies, teams and figures are fictional ("Kestrel Foods Ltd." does not
 exist). External-copy passages are quoted from pinned, pre-ChatGPT Wikipedia
 revisions (CC BY-SA 4.0) stored in reference_corpus/.
 
-Provenance (stated honestly; see dataset_manifest.json and EVALUATION.md):
+Provenance (see dataset_manifest.json and EVALUATION.md):
 every text below was drafted with AI assistance during this
 assessment. Files labelled ``ai_generated`` are unedited "default-style" LLM
 output produced from a plain instruction. Files labelled ``human_style`` were
