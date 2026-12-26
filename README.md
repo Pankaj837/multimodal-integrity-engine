@@ -360,7 +360,7 @@ A second audit after the `submission` tag fixed the following edge cases. None o
 
 Later fixes, each with a regression test (53 → 61 tests). None of these cases occurs in the sample dataset either: extraction, segmentation and matching give the same results on the sample documents.
 
-* **Track Changes and content controls in .docx**: text typed with Track Changes on (`w:ins`), text inside block-level content controls and text in nested tables was skipped, so a copy pasted with Track Changes on scored 0 %. It is now read; deleted text is still ignored.
+* **Track Changes and content controls in .docx**: text typed with Track Changes on (`w:ins`), text inside block-level content controls and text in nested tables were skipped, so a copy pasted with Track Changes on scored 0 %. It is now read; deleted text is still ignored.
 * **Vertically merged table cells** were read once for every row they span.
 * **Reference lists**: a `References:` heading with a colon, or a short entry with no final full stop (which looks like a heading and ended the section), let a shared bibliography count as copying.
 * **Prose after a reference list**: every block after a *References* line was a citation, whatever its length, so text pasted below the list was never assessed for copying or AI use. A block that does not look like an entry (a short one with no year or citation pattern, or a long one that does not begin like an entry) now ends the section.
