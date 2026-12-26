@@ -13,7 +13,7 @@ Steps:
      (RoBERTa ChatGPT-detector logit, GPT-2 mean token NLL, burstiness);
   2. report the stand-alone ROC-AUC of each feature;
   3. fit a standardised logistic regression on the three features and report
-     honest leave-one-out (LOO) metrics - each text is scored by a model that
+     leave-one-out (LOO) metrics - each text is scored by a model that
      never saw it;
   4. refit on all data and write integrity/resources/ai_calibration.json.
 
