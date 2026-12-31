@@ -4,7 +4,7 @@
 
 > The version submitted for the challenge is tagged
 > [`submission`](https://github.com/Pankaj837/multimodal-integrity-engine/tree/submission); later commits add the license,
-> continuous integration (lint, the 61 tests, a full pipeline run and the five-scenario ground-truth check on every push)
+> continuous integration (lint, the 67 tests, a full pipeline run and the five-scenario ground-truth check on every push)
 > and robustness fixes listed in [Changes after submission](#12-changes-after-submission).
 
 A CLI pipeline that ingests a folder of **PDF, DOCX and MP4** submissions, turns every file into located text (page, paragraph or video timestamp), and scores each submission on three separate signals:
@@ -18,11 +18,11 @@ Every flag comes with the **exact matching passages**, sentence-by-sentence alig
 | Result on the bundled 15-file dataset | |
 |---|---|
 | Brief scenarios 1–5 | **5 / 5 pass** (automatically checked against ground truth) |
-| Pair-level copy detection (78 pairs) | **Precision 1.00 · Recall 1.00** (exact, paraphrase, cross-modal) |
-| AI-text detector (54-paragraph benchmark, leave-one-out) | **ROC-AUC 0.94 · accuracy 0.91** |
-| Test suite | **61 tests pass** (`pytest`) |
+| Pair-level copy detection (78 pairs) | **3 of 3 planted copies found** (exact, paraphrase, cross-modal), **0 of 75 other pairs flagged** |
+| AI-text detector (54 short paragraphs, leave-one-out) | **ROC-AUC 0.94** (95 % interval 0.86–0.99) **· accuracy 0.91** |
+| Test suite | **67 tests pass** (`pytest`) |
 
-These are results on a small synthetic dataset. See [EVALUATION.md](EVALUATION.md) for the confusion matrices, ablations, failure analysis and caveats.
+These are results on a small synthetic dataset, and the matching thresholds were tuned on the same files. With only 3 copies, the 95 % interval for recall is 0.44–1.00. See [EVALUATION.md](EVALUATION.md) for the confusion matrices, ablations, failure analysis and caveats.
 
 ---
 
@@ -47,7 +47,7 @@ python run_integrity_check.py --input_dir ./sample_submissions --output_dir ./re
 | Optional command | Purpose |
 |---|---|
 | `python scripts/download_models.py` | Pre-fetch all models (e.g. before going offline) |
-| `pytest` | Run the 61 unit/integration tests (generates edge-case files on the fly) |
+| `pytest` | Run the 67 unit/integration tests (generates edge-case files on the fly) |
 | `python scripts/evaluate.py` | Re-compute every metric in EVALUATION.md against `dataset_manifest.json` |
 | `python scripts/calibrate_ai.py` | Rebuild the AI-detector benchmark and its calibration |
 | `python scripts/build_dataset.py` | Regenerate the sample dataset (needs `requirements-dev.txt`, Windows SAPI voices) |
@@ -131,7 +131,7 @@ flowchart LR
 | TXT | UTF-8 text (or UTF-16 with a byte-order mark) | paragraph |
 
 * **Normalisation** never rewrites wording, because reports quote verbatim. It applies NFKC (which also folds PDF ligatures such as `ﬁ`→`fi`), strips soft hyphens, control and zero-width characters, re-joins line-end hyphenation, and collapses whitespace.
-* **Sentences** come from a rule-based splitter: deterministic, with no model download. It protects abbreviations (`Ltd.`, `e.g.`), initials (`M. E. Porter`) and decimals (`4.2%`). Bibliography entries, whether under a *References* heading or matching APA/DOI/URL patterns in short blocks, are labelled `citation` and never count as plagiarism. Prose after the list (a long paragraph that does not begin like an entry, or a short one with no year or citation pattern) ends the *References* section and is assessed as usual. Sentences shorter than 6 words are kept for context but are not evidence: "Thank you." matches everything and proves nothing.
+* **Sentences** come from a rule-based splitter: deterministic, with no model download. It protects abbreviations (`Ltd.`, `e.g.`), initials (`M. E. Porter`) and decimals (`4.2%`). Bibliography entries, whether under a *References* heading or matching APA patterns in short blocks, or a link with little text around it, are labelled `citation` and never count as plagiarism. Prose after the list (a long paragraph that does not begin like an entry, or a short one with no year or citation pattern) ends the *References* section and is assessed as usual. Sentences shorter than 6 words are kept for context but are not evidence: "Thank you." matches everything and proves nothing.
 * **Chunks** are about 200 tokens with a one-sentence overlap, counted with the **embedding model's own tokenizer**. `all-MiniLM-L6-v2` silently truncates anything past **256 word pieces**, so a 400-token chunk would have half of it ignored. Chunks never split a sentence, and they are built from assessed (non-template) sentences only.
 * **Robustness**: the file type comes from **magic bytes**, not the extension. A PDF renamed to `.docx` is still read, with a warning. Every file is processed inside its own error boundary. Possible statuses: `OK`, `EMPTY_FILE`, `CORRUPT_FILE`, `PASSWORD_PROTECTED`, `UNSUPPORTED_TYPE`, `NO_TEXT` (scanned PDF; OCR is out of scope), `NO_AUDIO_TRACK`, `NO_SPEECH`, `ERROR`. A non-OK file gets an `UNPROCESSABLE` report with the reason, and the batch continues.
 
@@ -157,6 +157,8 @@ flowchart LR
 
 A sentence is treated as template when near-identical copies (cosine ≥ 0.90) occur in at least `max(3, ⌈10 % × N⌉)` distinct submissions. Copying between **two** students stays visible; text shared by **many** is the case prompt, question wording or a standard citation. The fraction term keeps the rule meaningful at scale: at 10,000 submissions, three files sharing a paragraph is a collusion signal, not a template. Boilerplate is excluded from evidence **and** from the denominator, and is listed in each report under "Discounted template text" so the decision stays transparent. `--template_file prompt.pdf` additionally discounts a known official prompt.
 
+**Limit:** in a small batch the rule cannot tell a template from three or more students who handed in the same text. If at least half of a file is shared text that no template file confirms, the file is raised to MEDIUM with the note "check by hand". A smaller shared part is only listed as discounted, so a reviewer should read that list, or supply the official prompt and raise `boilerplate.min_documents`.
+
 ### 3.4 External similarity and AI likelihood (Task 3)
 
 * **External ("web") engine**: the brief allows a local knowledge base. `reference_corpus/` holds 14 Wikipedia articles related to the case domain, each **pinned to its last revision before 2022-11-01**. That makes runs reproducible and gives a genuinely human-written corpus. The corpus is indexed and matched exactly like submissions, and reports cite *article, paragraph N* plus a link to the exact revision. Reference embeddings are cached on disk, keyed by model and content hash.
@@ -165,16 +167,16 @@ A sentence is treated as template when near-identical copies (cosine ≥ 0.90) o
   2. GPT-2 **perplexity**, computed as the mean token negative log-likelihood with a context-preserving sliding window;
   3. **burstiness**, the standard deviation of per-sentence NLL.
 
-  They are combined by a **standardised logistic regression** fitted by `scripts/calibrate_ai.py` on a benchmark of 26 human paragraphs (pre-ChatGPT Wikipedia) vs 28 LLM paragraphs on the same topics. It reaches leave-one-out ROC-AUC 0.94, and it turns the classifier's overconfident 0.999/0.001 outputs into usable probabilities. Template text is excluded before scoring. Texts under 80 words return `null` with status `INSUFFICIENT_TEXT` rather than a made-up number. Speech transcripts are marked low-confidence.
+  They are combined by a **standardised logistic regression** fitted by `scripts/calibrate_ai.py` on a benchmark of 26 human paragraphs (pre-ChatGPT Wikipedia) vs 28 LLM paragraphs on the same topics. It reaches leave-one-out ROC-AUC 0.94; the classifier alone reaches 0.955, so the other two signals add no measurable accuracy here. All 54 texts have fewer than 200 words, so longer texts, the only ones that can reach HIGH, were not measured. The combination turns the classifier's overconfident 0.999/0.001 outputs into graded scores; how well these match real frequencies was not measured. Template text is excluded before scoring. Texts under 80 words return `null` with status `INSUFFICIENT_TEXT` rather than a made-up number. Speech transcripts are marked low-confidence.
 
 ### 3.5 Risk level
 
 | Level | Rule (thresholds in `config.yaml`) |
 |---|---|
 | **HIGH** | max(peer %, external %) ≥ 30, **or** AI ≥ 85 % with a normal-confidence estimate |
-| **MEDIUM** | max(peer %, external %) ≥ 10, **or** AI ≥ 60 % |
+| **MEDIUM** | max(peer %, external %) ≥ 10, **or** AI ≥ 60 %, **or** at least half of the file is unconfirmed shared text (§3.3) |
 | **LOW** | otherwise |
-| **UNPROCESSABLE** | file could not be analysed (reason in the report) |
+| **UNPROCESSABLE** | file could not be analysed, or nothing in it could be scored (reason in the report) |
 
 A low-confidence AI estimate (transcript or short text) can raise risk to MEDIUM at most: an unreliable signal must not trigger a penalty on its own. The report also states that similarity is symmetric, so it cannot tell which file is the original.
 
@@ -276,7 +278,7 @@ Assume 10,000 submissions × ~80 sentences = **0.8 M sentence vectors** and ~0.1
 | **HNSW** (M = 32, efSearch = 128) | ≈ 1.2 GB + graph ≈ 0.2 GB | ~1 ms, sub-linear, recall typically > 0.95 | **Default for production**: online/incremental queries, filtering by `challenge_id` |
 | IVF-PQ (e.g. 4096 lists, 64-byte codes) | ≈ 0.05 GB | Fast, lossy | Beyond ~10–100 M vectors (multi-year archives), with lexical re-checking of candidates |
 
-The prototype uses exact Flat search, the right choice for 15 files. `VectorIndex(kind="hnsw")` is already implemented and tested, with the same owner-aware self-exclusion. In production I'd use **Qdrant** (HNSW, payload filters per challenge, on-disk vectors, scalar quantisation) or **pgvector HNSW** if the platform already runs Postgres. Matching stays two-step either way: approximate retrieval proposes the top-k candidates, then exact cosine plus Levenshtein confirms them. So approximate-search errors can cost a little recall but never create false evidence.
+The prototype uses exact Flat search, the right choice for 15 files. `VectorIndex(kind="hnsw")` is already implemented and tested against the exact index, with the same owner-aware self-exclusion. In production I'd use **Qdrant** (HNSW, payload filters per challenge, on-disk vectors, scalar quantisation) or **pgvector HNSW** if the platform already runs Postgres. Matching stays two-step either way: approximate retrieval proposes the top-k candidates, then exact cosine plus Levenshtein confirms them. So approximate-search errors can cost a little recall but never create false evidence.
 
 ### 6.3 Compute, throughput and cost (order-of-magnitude, stated assumptions)
 
@@ -311,7 +313,7 @@ At cloud spot prices of roughly US$0.2–0.5 per T4-hour, **a whole 10,000-submi
 4. **DOCX page numbers.** A .docx stores no layout, so the page comes from explicit page breaks, or Word's rendered-page markers when present. Paragraph numbers are always kept.
 5. **Similarity scale.** Percentages are 0–100 and `similarity_score` is a 0–1 cosine, matching the brief's example.
 6. **"cosine > 0.80" for paraphrase** is treated as an example, not a fixed rule. Thresholds were calibrated on the dataset (sweep in EVALUATION.md). The paraphrase pair's chunk cosine (0.89) is reported in the match.
-7. **Missing values are `null`, not 0.** Unprocessable files have `null` scores. An AI estimate on under 80 words of prose is `null` with a reason, because 0 % would claim certainty that doesn't exist.
+7. **Missing values are `null`, not 0.** Unprocessable files have `null` scores, and so does the similarity of a file with no text to compare. An AI estimate on under 80 words of prose is `null` with a reason, because 0 % would claim certainty that doesn't exist.
 8. **Risk levels.** Only "HIGH" appears in the brief. LOW / MEDIUM / HIGH / UNPROCESSABLE are defined in §3.5.
 9. **Chunk size.** About 200 tokens (within the suggested 200–400) because MiniLM truncates at 256.
 10. **Clip length.** The brief gives both 10–60 s and 10–30 s; the sample clips follow the stricter 10–30 s.
@@ -323,7 +325,9 @@ At cloud spot prices of roughly US$0.2–0.5 per T4-hour, **a whole 10,000-submi
 ## 8. Limitations and next steps
 
 * The evaluation dataset is small and synthetic, and thresholds were tuned on it. See EVALUATION.md for how this was mitigated and what it means for the reported numbers.
-* There is no OCR, so scanned PDFs are flagged `NO_TEXT`. The models are English-only: non-English speech gets a warning, the AI detector is not applied to text that is mostly in a non-Latin script (status `UNSUPPORTED_LANGUAGE`), and `paraphrase-multilingual-MiniLM-L12-v2` would be the drop-in fix for similarity.
+* There is no OCR, so scanned PDFs are flagged `NO_TEXT`, and a partly scanned PDF gets a warning with the number of pages not checked. The models are English-only: non-English speech gets a warning, the AI detector is not applied to text that is mostly in a non-Latin script (status `UNSUPPORTED_LANGUAGE`), and similarity is not scored for text that is not in Latin script (the sentence splitter would need changing as well as the embedding model).
+* A single paraphrased paragraph is missed. Each of the 3 long paragraphs of `submission_04` (a paraphrase of `03`) was placed alone in another answer: all three came out as 0 %, LOW. Only the paraphrase of a whole answer was found.
+* On this dataset the embeddings are not needed to find the 3 copies: plain Levenshtein matching with a threshold of 0.5 or 0.6 finds them too, with no false pair. Harder paraphrases would be needed to show the difference.
 * ASR normalisation ("three hundred" → "300", US/UK spelling) lowers lexical scores of spoken copies. Number and spelling normalisation is the next improvement.
 * AI detection is a probabilistic signal with known biases, for example against non-native writers. It must never be the sole basis for a penalty, which is why it is capped at MEDIUM when its confidence is low.
 
@@ -358,7 +362,7 @@ A second audit after the `submission` tag fixed the following edge cases. None o
 * **`top_peer_match` in the summary** listed any same-modality match before a stronger cross-modal one; it is now the file with the highest coverage.
 * `av` is pinned to 18.1.1 (18.1.0 was yanked upstream for a double free when decoding audio).
 
-Later fixes, each with a regression test (53 → 61 tests). None of these cases occurs in the sample dataset either: extraction, segmentation and matching give the same results on the sample documents.
+Later fixes, each with a regression test (53 → 62 tests). None of these cases occurs in the sample dataset either: extraction, segmentation and matching give the same results on the sample documents.
 
 * **Track Changes and content controls in .docx**: text typed with Track Changes on (`w:ins`), text inside block-level content controls and text in nested tables were skipped, so a copy pasted with Track Changes on scored 0 %. It is now read; deleted text is still ignored.
 * **Vertically merged table cells** were read once for every row they span.
@@ -367,3 +371,10 @@ Later fixes, each with a regression test (53 → 61 tests). None of these cases 
 * **Large batches**: a paragraph shared by 12 or more files, but by fewer than the template threshold, was matched to only `top_k` (10) of the others. The peer search now retrieves at least as many neighbours as the threshold; for batches of up to 90 files nothing changes.
 * **Context matches** kept the first candidate sentence in a target file, not the strongest one.
 * **Output folder equal to the input folder**: the reports, summary and `run.log` of earlier runs were read as submissions, so the batch grew on every run. Exactly those files are now skipped; other `.json`/`.md` files are not.
+
+31 December 2026 (62 → 67 tests), again with the same results on the sample documents:
+
+* **Three or more copies of one file** were taken for template text, so all of them came out as 0 %, LOW. They are now MEDIUM and marked for a check by hand (§3.3).
+* **A link in a short paragraph** made the whole paragraph a citation, which hid copied text. It now has to be little more than the link.
+* **Files with nothing to compare** (for example not in Latin script) had 0 %, LOW; they now have `null` scores.
+* **Partly scanned PDFs** were accepted without a warning.

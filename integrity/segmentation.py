@@ -34,13 +34,16 @@ _REFERENCE_HEADING = re.compile(
 # inside a References section see _is_reference_entry):
 #   "Porter, M. E. (1980). Competitive Strategy..."   (surname + initials)
 #   "Kestrel Foods Ltd. (2026). Case Data Pack..."    (author/org, then "(year).")
-#   any block with a DOI, ISBN, URL or "Retrieved from".
+#   a block with a DOI, ISBN, URL or "Retrieved from" (outside a References
+#   section only if little else is in it, see is_citation).
 _CITATION_PATTERNS = [
     re.compile(r"^(\[\d+\]\s*)?[A-Z][\w'\-]+,\s(?:[A-Z]\.\s?)+"),
     re.compile(r"^(\[\d+\]\s*)?[A-Z][^()]{0,100}\(\d{4}[a-z]?\)\.\s+\S"),
     re.compile(r"\bdoi:|\bdoi\.org/|\bISBN\b|https?://|\bRetrieved from\b", re.I),
 ]
 _CITATION_MAX_WORDS = 60
+_LINK = re.compile(r"\(?(?:https?://|doi:\s*|(?:www\.|dx\.)?doi\.org/)\S+", re.I)
+_LINK_ENTRY_MAX_WORDS = 12  # words next to the link; more than that is prose that cites a page
 # A short entry without a final full stop ("Porter M E, Competitive Strategy,
 # Free Press, 1980") is classified as a heading; inside a References section a
 # "heading" with a comma or a year is such an entry, not the next section.
@@ -79,10 +82,16 @@ def split_sentences(text: str) -> List[str]:
 def is_citation(text: str) -> bool:
     """Heuristic bibliography-entry detector for blocks outside a References
     section. Long blocks are never treated as citations so that ordinary
-    prose mentioning "(2025)." or a URL is not silently excluded."""
+    prose mentioning "(2025)." or a URL is not silently excluded. A shorter
+    block with a link is one only if it holds little besides the link:
+    otherwise adding a URL to a copied paragraph would hide it."""
     if count_words(text) > _CITATION_MAX_WORDS:
         return False
-    return any(p.search(text) for p in _CITATION_PATTERNS)
+    if any(p.search(text) for p in _CITATION_PATTERNS[:2]):
+        return True
+    if not _CITATION_PATTERNS[2].search(text):
+        return False
+    return count_words(_LINK.sub(" ", text)) <= _LINK_ENTRY_MAX_WORDS
 
 
 def _is_reference_entry(text: str) -> bool:

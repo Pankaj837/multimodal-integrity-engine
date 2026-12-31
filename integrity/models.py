@@ -64,6 +64,7 @@ class Sentence:
     eligible: bool = False  # prose and long enough to be evidence
     boilerplate: bool = False  # shared template text (set by boilerplate stage)
     boilerplate_docs: int = 0  # how many documents share it
+    in_template_file: bool = False  # boilerplate confirmed by the supplied template file
 
     @property
     def assessed(self) -> bool:

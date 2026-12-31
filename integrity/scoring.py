@@ -13,7 +13,10 @@ Risk level (thresholds in config.yaml -> risk):
            or (AI probability >= high_ai and the AI estimate is normal-confidence)
     MEDIUM if max(peer %, external %) >= medium_similarity or AI probability >= medium_ai
     LOW    otherwise
-    UNPROCESSABLE when the file could not be analysed (empty, corrupt, silent ...)
+    UNPROCESSABLE when the file could not be analysed (empty, corrupt, silent ...) or nothing in it could be scored
+
+A file that is mostly shared text not confirmed by a template file is at least
+MEDIUM (see boilerplate.py); its percentages are null when no other text is left.
 
 A low-confidence AI estimate (speech transcript / short text) can raise the
 risk to MEDIUM at most: an unreliable signal alone must not trigger a penalty.

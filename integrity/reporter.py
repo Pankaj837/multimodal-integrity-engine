@@ -170,6 +170,8 @@ class ReportBuilder:
                 f"{result.peer_percentage:.1f}% of the assessed text overlaps with other submissions: "
                 + "; ".join(pieces) + "."
             )
+        elif result.peer_percentage is None:
+            parts.append("Similarity was not scored: no text was left to compare.")
         else:
             parts.append("No significant overlap with other submissions.")
 
@@ -178,7 +180,7 @@ class ReportBuilder:
             parts.append(
                 f"{result.external_percentage:.1f}% matches external reference sources ({', '.join(sources)})."
             )
-        else:
+        elif result.external_percentage is not None:
             parts.append("No match with the external reference corpus.")
 
         boilerplate = [s for s in document.sentences if s.boilerplate]
