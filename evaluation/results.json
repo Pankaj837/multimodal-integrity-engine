@@ -38,7 +38,7 @@
         "f1": 1.0,
         "misclassified": []
       },
-      "AI-generated (AI probability ≥ 60%)": {
+      "AI-generated (AI probability ≥ 60%); the negatives are AI-assisted too, see F7": {
         "tp": 1,
         "fp": 0,
         "fn": 0,
@@ -465,6 +465,52 @@
         86.2
       ],
       "external_false_positive_docs": []
+    },
+    {
+      "setting": "Lexical-only baseline (Levenshtein ≥ 0.4, no embeddings)",
+      "note": "classic string matching on the same sentences",
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.667,
+      "fp": 3,
+      "fn": 0,
+      "false_positive_pairs": [
+        [
+          "submission_01.pdf",
+          "submission_09.pdf"
+        ],
+        [
+          "submission_02.docx",
+          "submission_09.pdf"
+        ],
+        [
+          "submission_05.pdf",
+          "submission_08.docx"
+        ]
+      ],
+      "false_negative_pairs": []
+    },
+    {
+      "setting": "Lexical-only baseline (Levenshtein ≥ 0.5, no embeddings)",
+      "note": "classic string matching on the same sentences",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp": 0,
+      "fn": 0,
+      "false_positive_pairs": [],
+      "false_negative_pairs": []
+    },
+    {
+      "setting": "Lexical-only baseline (Levenshtein ≥ 0.6, no embeddings)",
+      "note": "classic string matching on the same sentences",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp": 0,
+      "fn": 0,
+      "false_positive_pairs": [],
+      "false_negative_pairs": []
     },
     {
       "setting": "Lexical-only baseline (Levenshtein ≥ 0.7, no embeddings)",

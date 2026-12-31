@@ -4,7 +4,7 @@ This document measures the engine against the ground truth in `sample_submission
 
 ```bash
 python scripts/evaluate.py        # writes evaluation/results.json and refreshes the Results section below
-pytest                            # 61 unit / integration / edge-case tests
+pytest                            # 67 unit / integration / edge-case tests
 ```
 
 ## 1. What is evaluated and how
@@ -68,7 +68,7 @@ Coverage of each planted pair (how much of the copying file was recovered):
 |---|---|---|---|---|---|---|---|---|
 | Copying involvement (peer or external ≥ 10%) | 8 | 0 | 0 | 5 | 1.0 | 1.0 | 1.0 | – |
 | External-source copying (external ≥ 10%) | 2 | 0 | 0 | 11 | 1.0 | 1.0 | 1.0 | – |
-| AI-generated (AI probability ≥ 60%) | 1 | 0 | 0 | 10 | 1.0 | 1.0 | 1.0 | – |
+| AI-generated (AI probability ≥ 60%); the negatives are AI-assisted too, see F7 | 1 | 0 | 0 | 10 | 1.0 | 1.0 | 1.0 | – |
 | Overall risk ≥ MEDIUM vs any planted issue | 9 | 0 | 0 | 4 | 1.0 | 1.0 | 1.0 | – |
 
 ### AI-detector benchmark
@@ -108,6 +108,9 @@ Pair-level metrics plus recovered coverage: planted peer pairs (01↔02, 03↔04
 | No evidence-strength filter | 1.0 | 1.0 | 0 | 0 | 100%, 82%, 87% | 52%, 86% | 0 | isolated 1-sentence semantic matches kept |
 | No evidence filter + sentence_threshold 0.80 | 0.75 | 1.0 | 1 | 0 | 100%, 82%, 87% | 52%, 86% | 0 | shows what the filter protects against |
 | Old defaults (0.80 / 0.75 / 0.65, no filter) | 0.333 | 1.0 | 6 | 0 | 100%, 79%, 87% | 52%, 86% | 0 | pre-calibration thresholds |
+| Lexical-only baseline (Levenshtein ≥ 0.4, no embeddings) | 0.5 | 1.0 | 3 | 0 | n/a | n/a | 0 | classic string matching on the same sentences |
+| Lexical-only baseline (Levenshtein ≥ 0.5, no embeddings) | 1.0 | 1.0 | 0 | 0 | n/a | n/a | 0 | classic string matching on the same sentences |
+| Lexical-only baseline (Levenshtein ≥ 0.6, no embeddings) | 1.0 | 1.0 | 0 | 0 | n/a | n/a | 0 | classic string matching on the same sentences |
 | Lexical-only baseline (Levenshtein ≥ 0.7, no embeddings) | 1.0 | 0.667 | 0 | 1 | n/a | n/a | 0 | classic string matching on the same sentences |
 
 <!-- END GENERATED -->
@@ -118,7 +121,7 @@ Pair-level metrics plus recovered coverage: planted peer pairs (01↔02, 03↔04
 * **Recall depth matters as much as recall.** The paraphrase pair is recovered at 81.5 % of its assessed words (11 of 13 sentences, each paraphrased). The cross-modal pair is recovered at 87 %: the spoken intro "Hello, here is our pitch…" is correctly *not* matched. The external copies are recovered at 52 % (`submission_09`, which is half original) and 86 % (`pitch_02`).
 * **Each component earns its place** (ablations):
   * Without boilerplate detection, precision falls to **0.25**: the shared prompt alone links all 5 template files.
-  * Without chunk-context matching, the paraphrase pair is **missed**. The lexical-only baseline misses it too. This is exactly the failure of "traditional word-matching tools" that the brief describes.
+  * Without chunk-context matching, the paraphrase pair is **missed** by this engine. That does not prove that embeddings are needed here: the lexical-only baseline misses the pair at a threshold of 0.7, but finds all three copies with no false pair at 0.5 and 0.6. An earlier version tuned only the engine's thresholds, not the baseline's, and claimed more. This dataset cannot separate the two methods.
   * The chunk-context threshold has a clear safe band. At 0.75 there are 2 false pairs, 0.80–0.85 is clean, and at 0.90 the paraphrase is lost. The default of 0.85 sits inside the band.
   * Pair-level results are **flat across sentence thresholds 0.75–0.95**. The evidence-strength filter makes the engine insensitive to this choice, which is the robustness wanted from a threshold nobody can tune per challenge. The row "No evidence filter + sentence threshold 0.80" shows what the filter prevents.
   * The lexical rescue and merge window do not change pair-level numbers here. They fix **attribution**: without them, `pitch_02`'s first sentence and `submission_09`'s merged "Gross margin" sentence were credited to the wrong source sentence (failures F3/F4 below).
@@ -168,9 +171,21 @@ These are real failures observed while building and evaluating the engine. Each 
 ### F7. Limits of the AI-detection evaluation
 
 * The "human-style" submissions were drafted with AI assistance to emulate student writing (see the manifest's provenance note), so the 11/11 correct AI decisions on submissions are **weak evidence**. The benchmark with genuinely human pre-ChatGPT text is the meaningful measurement.
-* On that benchmark the detector makes 2 false positives and 3 false negatives out of 54. One AI paragraph (`ai_28`, on psychological pricing) scored only 0.115 from the classifier.
+* On that benchmark the detector makes 2 false positives and 3 false negatives out of 54 (accuracy 0.80–0.96, ROC-AUC 0.86–0.99, 95 % intervals). All texts have 91–175 words. A HIGH rating from the AI score alone needs 200 words or more, and that range was not measured. One AI paragraph (`ai_28`, on psychological pricing) scored only 0.115 from the classifier.
 * The AI benchmark texts were written by a single LLM and both classes are in encyclopedic style. Other LLMs, student essays, and text that was AI-drafted and then human-edited will be harder. Detectors are documented to be biased against non-native English writers (Liang et al., 2023, *GPT detectors are biased against non-native English writers*).
 * Short texts and transcripts are therefore reported as `INSUFFICIENT_TEXT` or low-confidence, and a low-confidence AI score can never push a file to HIGH.
+
+### F8. One paraphrased paragraph is missed (not fixed)
+
+* **Symptom.** Each of the 3 long paragraphs of `submission_04` was placed alone in the text of `submission_07`. All three files came out as 0 %, LOW, although the whole of `submission_04` is matched to `03` at 81.5 %.
+* **Root cause.** The paraphrase decision rests on the chunk gate (cosine ≥ 0.85). A chunk that is only partly paraphrase stays below it, and lowering the gate brings back false pairs (F2).
+* **Resolution path.** Score candidates below the gate with a cross-encoder, and measure recall by length of the copied part.
+
+### F9. Three copies looked like template text (partly fixed)
+
+* **Symptom.** With one more copy of `submission_02` in the batch, `01`, `02` and the new file all changed from HIGH, 100 % to LOW, 0 %.
+* **Root cause.** The template rule counts files; it cannot see whether three files share an official prompt or one student's answer.
+* **Fix.** A file with at least half of its text shared and not confirmed by a template file is now MEDIUM, with a note to check it by hand. Smaller shared parts are still only listed, so a paragraph shared by three students is not flagged.
 
 ## 4. Trade-off analysis
 
@@ -211,7 +226,7 @@ The 95 % Wilson interval for a 3/3 recall is roughly [0.44, 1.0]. The numbers ab
 
 ## 6. Tests
 
-`pytest` runs 61 tests in about 30 s (CPU). They cover:
+`pytest` runs 67 tests in about 30 s (CPU). They cover:
 
 * normalisation (ligatures, hyphenation, control characters) and sentences that run over a PDF page break;
 * header/footer removal, including the safety valve;

@@ -45,15 +45,18 @@ def test_range_search_includes_exact_threshold():
     assert {h[0] for h in hits} == {0, 1}
 
 
-def test_hnsw_index_returns_the_same_nearest_neighbour():
+def test_hnsw_index_returns_the_same_neighbours_of_other_documents():
     rng = np.random.default_rng(0)
     vectors = _unit(rng.normal(size=(200, 16)))
     flat, hnsw = VectorIndex(16, "flat"), VectorIndex(16, "hnsw")
-    owners = np.arange(200)
+    owners = np.arange(200) // 4  # four vectors per document
     flat.add(vectors, owners)
     hnsw.add(vectors, owners)
-    query = vectors[:5]
-    assert [h[0][0] for h in flat.search(query, 1)] == [h[0][0] for h in hnsw.search(query, 1)]
+    query, query_owners = vectors[:40], owners[:40]
+    exact, approximate = (index.search(query, 5, query_owners) for index in (flat, hnsw))
+    assert all(owners[j] != own for hits, own in zip(approximate, query_owners) for j, _ in hits)
+    found = [len({j for j, _ in a} & {j for j, _ in b}) for a, b in zip(exact, approximate)]
+    assert sum(found) >= 0.95 * 5 * len(query)
 
 
 def _docs_with_shared_sentence(n_docs, shared_in):
@@ -228,3 +231,47 @@ def test_peer_search_finds_every_file_of_a_group_below_the_boilerplate_threshold
     config.boilerplate.min_documents, config.boilerplate.min_document_fraction = 6, 0.0
     result = pipeline.IntegrityPipeline(config, tmp_path).run(tmp_path)
     assert [len(r.pair_coverage) for r in result.results] == [4] * 5
+
+
+def _run_group(tmp_path, monkeypatch, texts, template=None):
+    from conftest import make_docx
+
+    from integrity import pipeline
+    from integrity.config import Config
+
+    monkeypatch.setattr(pipeline, "Embedder", _HashEmbedder)
+    folder = tmp_path / "in"
+    folder.mkdir()
+    for i, paragraphs in enumerate(texts):
+        make_docx(folder / f"s{i}.docx", paragraphs)
+    config = Config()
+    config.ai.enabled, config.reference_dir, config.models.device = False, str(tmp_path / "none"), "cpu"
+    if template:
+        make_docx(tmp_path / "template.docx", template)
+        config.boilerplate.template_file = str(tmp_path / "template.docx")
+    return pipeline.IntegrityPipeline(config, tmp_path).run(folder).results
+
+
+def test_three_identical_files_are_sent_to_review_not_cleared(tmp_path, monkeypatch):
+    """Three copies look like template text to the boilerplate rule; they must not come out as 0 %, LOW."""
+    from conftest import PARAGRAPH
+
+    own = ["This team writes about something else entirely and shares no sentence with anyone."]
+    results = _run_group(tmp_path, monkeypatch, [[PARAGRAPH]] * 3 + [own])
+    assert [r.risk for r in results] == ["MEDIUM"] * 3 + ["LOW"]
+    assert [r.peer_percentage for r in results] == [None] * 3 + [0.0]
+    assert "copying within a group" in results[0].reasons["shared text"]
+
+
+def test_text_confirmed_by_the_template_file_is_not_sent_to_review(tmp_path, monkeypatch):
+    from conftest import PARAGRAPH
+
+    texts = [[PARAGRAPH, f"Team {i} adds this one sentence of its own about pricing."] for i in range(3)]
+    results = _run_group(tmp_path, monkeypatch, texts, template=[PARAGRAPH])
+    assert [r.risk for r in results] == ["LOW"] * 3
+
+
+def test_file_without_anything_to_compare_has_no_score(tmp_path, monkeypatch):
+    russian = "Маржа компании снизилась из-за роста цен на сырьё в каждом регионе."
+    results = _run_group(tmp_path, monkeypatch, [["Kestrel Foods margin report", russian]] * 2)
+    assert [(r.peer_percentage, r.risk) for r in results] == [(None, "UNPROCESSABLE")] * 2

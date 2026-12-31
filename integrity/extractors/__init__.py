@@ -137,6 +137,12 @@ def extract_document(path: Path, doc_id: str, transcriber: SpeechTranscriber) ->
 
         if sniffed == "pdf":
             document.blocks, document.n_pages, document.removed_header_footer_lines = extract_pdf(path)
+            without_text = document.n_pages - len({block.page for block in document.blocks})
+            if without_text:
+                document.warnings.append(
+                    f"{without_text} of {document.n_pages} pages have no extractable text (blank or scanned); "
+                    "they were not checked."
+                )
         elif sniffed == "docx":
             document.blocks, document.n_pages = extract_docx(path)
         elif sniffed == "txt":

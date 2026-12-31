@@ -61,6 +61,7 @@ class BoilerplateConfig:
     min_documents: int = 3  # a sentence shared by >= this many documents is template text
     min_document_fraction: float = 0.10  # ...and by >= this share of the corpus (scales to 10k)
     template_file: Optional[str] = None  # optional known prompt/template to always discount
+    review_share: float = 0.50  # a file with this share of unconfirmed shared text is at least MEDIUM
 
 
 @dataclass

@@ -294,7 +294,7 @@ def main() -> int:
             "External-source copying (external ≥ 10%)": doc_metrics(
                 run, set(manifest["external_positives"]),
                 lambda r: r.external_percentage >= risk.medium_similarity),
-            "AI-generated (AI probability ≥ 60%)": doc_metrics(
+            "AI-generated (AI probability ≥ 60%); the negatives are AI-assisted too, see F7": doc_metrics(
                 run, set(manifest["ai_generated"]),
                 lambda r: None if r.ai.get("probability") is None else r.ai["probability"] >= risk.medium_ai),
             "Overall risk ≥ MEDIUM vs any planted issue": doc_metrics(
@@ -303,7 +303,7 @@ def main() -> int:
     }
     scenarios = scenario_checks(run, manifest)
     # Baseline must be computed now: later variants re-segment the same Document objects.
-    lm = pair_metrics(run, manifest, predicted=lexical_baseline(run))
+    lexical = {t: pair_metrics(run, manifest, predicted=lexical_baseline(run, t)) for t in (0.4, 0.5, 0.6, 0.7)}
 
     def variant(label, note, mutate):
         cfg = copy.deepcopy(base_cfg)
@@ -352,11 +352,12 @@ def main() -> int:
                            setattr(c.matching, "single_sentence_min_similarity", 0.0))),
     ]
     pipeline.config = base_cfg
-    ablations.append({"setting": "Lexical-only baseline (Levenshtein ≥ 0.7, no embeddings)",
-                      "note": "classic string matching on the same sentences",
-                      **{k: lm[k] for k in ("precision", "recall", "f1", "fp", "fn")},
-                      "false_positive_pairs": lm["false_positive_pairs"],
-                      "false_negative_pairs": lm["false_negative_pairs"]})
+    for t, lm in lexical.items():
+        ablations.append({"setting": f"Lexical-only baseline (Levenshtein ≥ {t}, no embeddings)",
+                          "note": "classic string matching on the same sentences",
+                          **{k: lm[k] for k in ("precision", "recall", "f1", "fp", "fn")},
+                          "false_positive_pairs": lm["false_positive_pairs"],
+                          "false_negative_pairs": lm["false_negative_pairs"]})
 
     ai_benchmark = json.loads((ROOT / "integrity/resources/ai_calibration.json").read_text(encoding="utf-8"))
     results = {"main": main_results, "scenarios": scenarios, "sweep": sweep, "ablations": ablations,

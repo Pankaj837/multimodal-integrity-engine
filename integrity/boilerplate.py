@@ -19,6 +19,11 @@ official prompt) can be supplied and any sentence matching it is discounted.
 Boilerplate sentences are excluded from evidence AND from the denominator of
 the similarity percentages, and are listed separately in each report so the
 decision stays transparent.
+
+The rule cannot tell a template from a group of three or more students who
+handed in the same text. Without a template file that confirms it, a document
+that consists mostly of shared text (``review_share``) is therefore raised to
+MEDIUM for a manual check instead of being cleared (see ``unconfirmed_share``).
 """
 
 from __future__ import annotations
@@ -40,6 +45,14 @@ SentenceKey = Tuple[int, int]  # (doc_index, sentence_index)
 
 def required_documents(cfg: BoilerplateConfig, n_documents: int) -> int:
     return max(cfg.min_documents, math.ceil(cfg.min_document_fraction * n_documents))
+
+
+def unconfirmed_share(document: Document) -> float:
+    """Share of the eligible words that were discounted without confirmation by the template file."""
+    eligible = [s for s in document.sentences if s.eligible]
+    total = sum(s.n_words for s in eligible)
+    shared = sum(s.n_words for s in eligible if s.boilerplate and not s.in_template_file)
+    return shared / total if total else 0.0
 
 
 def mark_boilerplate(
@@ -83,7 +96,7 @@ def mark_boilerplate(
                 sentence = documents[doc_index].sentences[sent_index]
                 if not sentence.boilerplate:
                     stats["sentences_flagged"] += 1
-                sentence.boilerplate = True
+                sentence.boilerplate = sentence.in_template_file = True
                 sentence.boilerplate_docs = max(sentence.boilerplate_docs, 1)
                 stats["template_matches"] += 1
 

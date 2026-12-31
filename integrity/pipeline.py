@@ -12,7 +12,7 @@ import numpy as np
 
 from . import __version__
 from .ai_detect import AIDetector
-from .boilerplate import mark_boilerplate
+from .boilerplate import mark_boilerplate, unconfirmed_share
 from .chunker import build_chunks
 from .config import Config
 from .embedder import Embedder, resolve_device
@@ -164,7 +164,7 @@ class IntegrityPipeline:
                 document.sentences = blocks_to_sentences(document.blocks, index, cfg.chunking.min_sentence_words)
                 if not any(s.eligible for s in document.sentences):
                     document.warnings.append(
-                        "No prose sentence long enough to assess; similarity scores are 0 by definition."
+                        "No prose sentence long enough to assess (or not in Latin script); similarity was not scored."
                     )
 
         # 3. Sentence embeddings + boilerplate -------------------------------
@@ -237,6 +237,8 @@ class IntegrityPipeline:
                         (s.index for p in result.peer_passages if p.target_doc == other for s in p.query_sentences),
                     )
                 result.ai = self._assess_ai(document)
+                if document.assessed_words == 0:  # nothing was compared: not a clean 0 %
+                    result.peer_percentage = result.external_percentage = None
                 result.risk = risk_level(
                     result.peer_percentage,
                     result.external_percentage,
@@ -245,12 +247,23 @@ class IntegrityPipeline:
                     cfg.risk,
                 )
                 result.reasons = risk_reasons(
-                    result.peer_percentage,
-                    result.external_percentage,
+                    result.peer_percentage or 0.0,
+                    result.external_percentage or 0.0,
                     result.ai.get("probability"),
                     result.ai.get("confidence", "normal"),
                     cfg.risk,
                 )
+                shared = unconfirmed_share(document)
+                if shared >= cfg.boilerplate.review_share:
+                    n_files = max(s.boilerplate_docs for s in document.sentences)
+                    result.reasons["shared text"] = (
+                        f"{shared:.0%} of the text is shared by up to {n_files} files: a template or copying within "
+                        "a group. Check by hand, or supply the official text as boilerplate.template_file"
+                    )
+                    if result.risk == "LOW":
+                        result.risk = "MEDIUM"
+                elif result.peer_percentage is None and result.ai.get("probability") is None:
+                    result.risk = "UNPROCESSABLE"
             results.append(result)
         timings["ai_and_scoring"] = time.perf_counter() - clock
 

@@ -48,6 +48,13 @@ def test_citation_detection_is_conservative():
     assert not is_citation(long_prose)
 
 
+def test_a_link_does_not_hide_a_short_paragraph():
+    assert is_citation("Gross margin. Wikipedia. Retrieved from https://en.wikipedia.org/wiki/Gross_margin")
+    assert is_citation("https://example.org/report.pdf")
+    assert not is_citation("Procurement cost drives most of the margin decline in every region that we studied, and "
+                           "hedging would limit it (see https://example.org).")
+
+
 def test_reference_section_sentences_are_citations_not_evidence():
     blocks = [
         Block("Our analysis shows that procurement drives the margin decline in every region.", SentenceKind.TEXT),

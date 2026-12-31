@@ -73,6 +73,22 @@ def test_image_only_pdf_reports_no_text(tmp_path, transcriber):
     assert _extract(path, transcriber).status == Status.NO_TEXT
 
 
+def test_partly_scanned_pdf_warns_about_the_pages_without_text(tmp_path, transcriber):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "partly.pdf"
+    page = canvas.Canvas(str(path))
+    page.drawString(72, 700, PARAGRAPH[:90])
+    page.showPage()
+    for _ in range(2):
+        page.rect(100, 100, 300, 300, fill=1)
+        page.showPage()
+    page.save()
+    document = _extract(path, transcriber)
+    assert document.status == Status.OK
+    assert any("2 of 3 pages" in w for w in document.warnings)
+
+
 def test_corrupt_docx(tmp_path, transcriber):
     path = tmp_path / "bad.docx"
     with zipfile.ZipFile(path, "w") as archive:

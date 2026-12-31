@@ -38,6 +38,7 @@ boilerplate:
   min_documents: 3
   min_document_fraction: 0.10
   template_file: null          # e.g. path/to/case_prompt.pdf
+  review_share: 0.50           # more shared text than this, not in template_file: MEDIUM, check by hand
 
 ai:
   enabled: true
